@@ -104,7 +104,7 @@ export const SkillsSection: React.FC = () => {
         <div>
           <div className="flex items-center gap-2 font-mono text-xs text-zinc-400 uppercase tracking-widest mb-3">
             <span className="w-2 h-2 rounded-full bg-emerald-400" />
-            <span>TECHNICAL ARSENAL // 02</span>
+            <span>TECHNICAL SKILLS • 02</span>
           </div>
           <h2 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-white mb-3">
             Skill Matrix & Tooling

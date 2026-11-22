@@ -31,7 +31,7 @@ const PROJECTS: Project[] = [
     id: 'devdebug-ai',
     title: 'DevDebug AI',
     category: 'ai',
-    badge: 'FLAGSHIP // PRODUCTION',
+    badge: 'FLAGSHIP • PRODUCTION',
     badgeType: 'emerald',
     tagline: 'AI-Powered Career & Portfolio Optimization Platform',
     description:
@@ -44,7 +44,7 @@ const PROJECTS: Project[] = [
       'Score-history tracking dashboard with historical benchmark comparisons.',
       'Optimized client-side Context API state management with zero layout shift.',
     ],
-    metrics: '94% ATS Parse Accuracy // 1.2s avg inference response time',
+    metrics: '94% ATS Parse Accuracy • 1.2s avg inference response time',
     architectureNotes:
       'Next.js App Router edge routes stream prompt-engineered JSON schemas from Gemini API directly into a reactive scoring canvas.',
   },
@@ -52,7 +52,7 @@ const PROJECTS: Project[] = [
     id: 'gravitas-ai',
     title: 'GravitasAI',
     category: 'ai',
-    badge: 'NATIONAL HACKATHON // CIT COIMBATORE',
+    badge: 'NATIONAL HACKATHON • CIT COIMBATORE',
     badgeType: 'amber',
     tagline: 'Multi-Agent Autonomous AI Productivity Engine',
     description:
@@ -65,7 +65,7 @@ const PROJECTS: Project[] = [
       'Constructed robust fallback mechanisms for batch token throughput limits under hackathon pressure.',
       'Integrated real-time task drag-and-drop dashboard synchronized with Node.js backend.',
     ],
-    metrics: '24-Hour Sprint Build // 3 Specialized Autonomous Agents',
+    metrics: '24-Hour Sprint Build • 3 Specialized Autonomous Agents',
     architectureNotes:
       'Chained agent pipeline where Agent A’s structured JSON payload feeds into Agent B’s heuristics engine, generating deterministic priority scores.',
   },
@@ -86,7 +86,7 @@ const PROJECTS: Project[] = [
       'Normalized 3NF relational schema preventing race conditions in peak slot reservations.',
       'Comprehensive CRUD endpoints adhering strictly to RESTful architectural principles.',
     ],
-    metrics: 'Dual-Frontend Portal // Zero double-booking concurrency safety',
+    metrics: 'Dual-Frontend Portal • Concurrency Safe',
     architectureNotes:
       'Spring Data JPA transaction management coupled with atomic slot locking prevents conflicting reservations during simultaneous checkout surges.',
   },
@@ -107,7 +107,7 @@ const PROJECTS: Project[] = [
       'Sound synthesis using Web Audio API: pitch mapped exponentially to array element magnitudes.',
       'Comparative runtime analysis generating automated Pandas & Matplotlib performance graphs.',
     ],
-    metrics: '11 Algorithms Visualized // Sub-millisecond step-frame stepping',
+    metrics: '11 Algorithms Visualized • Step-Frame Stepping',
     architectureNotes:
       'Decoupled generator-based step execution loop allows pausing, reverse-stepping, and synchronized code line highlights in both GUI and Web modes.',
   },
@@ -115,7 +115,7 @@ const PROJECTS: Project[] = [
     id: 'cubesnap',
     title: 'CubeSnap',
     category: 'algorithms',
-    badge: 'MOBILE // COMPUTER VISION',
+    badge: 'MOBILE • COMPUTER VISION',
     badgeType: 'emerald',
     tagline: "Rubik's Cube Solver & Speedcuber Suite",
     description:
@@ -128,7 +128,7 @@ const PROJECTS: Project[] = [
       'Intuitive 3D facelet color input with real-time permutation validation.',
       'Speedcuber WCA-compliant timer with millisecond precision and scramble generation.',
     ],
-    metrics: '<22 Average Move Count // <150ms solution computation',
+    metrics: '<22 Average Move Count • <150ms solution computation',
     architectureNotes:
       'Pruning tables precomputed and cached in-memory allow instantaneous pruning of the two-phase group coset search tree on mobile processors.',
   },
@@ -164,7 +164,7 @@ export const ProjectsGrid: React.FC = () => {
         <div>
           <div className="flex items-center gap-2 font-mono text-xs text-zinc-400 uppercase tracking-widest mb-3">
             <span className="w-2 h-2 rounded-full bg-emerald-400" />
-            <span>PORTFOLIO SHOWCASE // 01</span>
+            <span>PORTFOLIO SHOWCASE • 01</span>
           </div>
           <h2 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-white mb-3">
             Selected Projects
@@ -227,7 +227,7 @@ export const ProjectsGrid: React.FC = () => {
                       {project.badge}
                     </span>
                     <span className="font-mono text-xs text-zinc-500 group-hover:text-zinc-300 transition-colors">
-                      0{index + 1} <span className="text-zinc-600">{'//'}</span> 05
+                      0{index + 1} / 05
                     </span>
                   </div>
 

@@ -525,13 +525,20 @@ export const DitherVeil: React.FC<DitherVeilProps> = ({
     if (!container) return undefined;
 
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const renderer = new Renderer({
-      dpr: Math.min(window.devicePixelRatio || 1, 2),
-      alpha: true,
-      antialias: false,
-      premultipliedAlpha: true
-    });
+    let renderer: Renderer;
+    try {
+      renderer = new Renderer({
+        dpr: Math.min(window.devicePixelRatio || 1, 2),
+        alpha: true,
+        antialias: false,
+        premultipliedAlpha: true
+      });
+    } catch (e) {
+      console.warn('DitherVeil: WebGL context creation failed', e);
+      return undefined;
+    }
     const gl = renderer.gl;
+    if (!gl) return undefined;
     gl.clearColor(0, 0, 0, 0);
     const canvas = gl.canvas as HTMLCanvasElement;
     canvas.style.display = 'block';

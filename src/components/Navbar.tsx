@@ -40,8 +40,8 @@ export const Navbar: React.FC = () => {
             className="pointer-events-auto flex items-center gap-3 px-3.5 py-2 rounded-full glass-surface text-white text-xs tracking-wider uppercase font-mono font-medium border border-white/10 hover:border-white/20 transition-all group"
           >
             <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            <span className="text-zinc-200 group-hover:text-white transition-colors">
-              BP <span className="text-zinc-500">{'//'}</span> BHAVYA PANDEY
+            <span className="text-zinc-200 group-hover:text-white transition-colors font-medium">
+              BP • BHAVYA PANDEY
             </span>
           </motion.a>
 

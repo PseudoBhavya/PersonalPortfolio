@@ -67,7 +67,7 @@ export const AboutEducation: React.FC = () => {
         <div>
           <div className="flex items-center gap-2 font-mono text-xs text-zinc-400 uppercase tracking-widest mb-3">
             <span className="w-2 h-2 rounded-full bg-emerald-400" />
-            <span>BACKGROUND & TRACK RECORD // 03</span>
+            <span>BACKGROUND & TRACK RECORD • 03</span>
           </div>
           <h2 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-white mb-3">
             Education & Leadership
@@ -97,7 +97,7 @@ export const AboutEducation: React.FC = () => {
             <div className="flex items-center justify-between mb-6">
               <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full font-mono text-xs tracking-wider border border-emerald-500/30 text-emerald-400 bg-emerald-950/20">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                ENROLLED // 3RD YEAR
+                ENROLLED • 3RD YEAR
               </span>
               <GraduationCap className="w-6 h-6 text-zinc-400" />
             </div>
