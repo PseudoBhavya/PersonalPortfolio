@@ -1,0 +1,56 @@
+/* From Uiverse.io by Web-Potato - https://uiverse.io/Web-Potato/silent-ape-24 */
+/* MIT License, Copyright (c) Web-Potato (Nick) */
+
+.uiverse-btn-wrapper {
+  display: inline-block;
+  filter: drop-shadow(0 6px 20px rgba(0, 0, 0, 0.55));
+}
+
+.uiverse-btn-wrapper button.uiverse-btn {
+  padding: 0.1em 0.25em;
+  width: 12.5em;
+  height: 4.2em;
+  background-color: #212121;
+  border: 0.08em solid #fff;
+  border-radius: 0.35em;
+  font-size: 12px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  outline: none;
+  transition: all 0.3s ease;
+  user-select: none;
+}
+
+.uiverse-btn-wrapper button.uiverse-btn span {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  bottom: 0.4em;
+  width: 8em;
+  height: 2.5em;
+  background-color: #212121;
+  border-radius: 0.25em;
+  font-size: 1.35em;
+  font-family: inherit;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: #fff;
+  border: 0.08em solid #fff;
+  box-shadow: 0 0.4em 0.1em 0.019em #fff;
+  user-select: none;
+}
+
+.uiverse-btn-wrapper button.uiverse-btn:hover span,
+.uiverse-btn-wrapper button.uiverse-btn:active span,
+.uiverse-btn-wrapper button.uiverse-btn.is-active span {
+  transition: all 0.25s ease-out;
+  transform: translate(0, 0.4em);
+  box-shadow: 0 0 0 0 #fff;
+}
+
+.uiverse-btn-wrapper button.uiverse-btn span {
+  transition: all 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}

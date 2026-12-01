@@ -1,5 +1,11 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import {
+  Geist,
+  Geist_Mono,
+  JetBrains_Mono,
+  Bricolage_Grotesque,
+  Plus_Jakarta_Sans,
+} from "next/font/google";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -12,25 +18,42 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const jetbrainsMono = JetBrains_Mono({
+  variable: "--font-jetbrains-mono",
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+});
+
+const bricolage = Bricolage_Grotesque({
+  variable: "--font-display-typing",
+  subsets: ["latin"],
+  weight: ["600", "700", "800"],
+});
+
+const plusJakarta = Plus_Jakarta_Sans({
+  variable: "--font-plus-jakarta",
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
+});
+
 export const metadata: Metadata = {
-  title: "Bhavya Pandey — Full Stack Developer & AI Integration",
+  title: "Bhavya Pandey | Full Stack Developer",
   description:
-    "Portfolio of Bhavya Pandey: Full Stack Developer specializing in React.js, Next.js, Gemini AI multi-agent architectures, and Computer Vision.",
+    "Portfolio of Bhavya Pandey. Full-stack web apps and AI tools built with React, Next.js, TypeScript, and Python.",
   keywords: [
     "Bhavya Pandey",
     "Full Stack Developer",
-    "React.js",
+    "React",
     "Next.js",
     "TypeScript",
-    "Gemini AI",
-    "Multi-Agent",
-    "Computer Vision",
-    "Portfolio"
+    "Gemini API",
+    "Portfolio",
   ],
   authors: [{ name: "Bhavya Pandey" }],
   openGraph: {
-    title: "Bhavya Pandey — Full Stack Developer & AI Integration",
-    description: "Modern developer portfolio featuring 1-bit dither aesthetics and high-contrast Apple glassmorphism.",
+    title: "Bhavya Pandey | Full Stack Developer",
+    description:
+      "Full-stack web apps and AI tools built with React, Next.js, TypeScript, and Python.",
     type: "website",
   },
 };
@@ -43,9 +66,9 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} dark scroll-smooth`}
+      className={`${geistSans.variable} ${geistMono.variable} ${jetbrainsMono.variable} ${bricolage.variable} ${plusJakarta.variable} dark scroll-smooth`}
     >
-      <body className="bg-black text-white min-h-screen antialiased selection:bg-white selection:text-black">
+      <body className="bg-[#0a0a0a] text-[#f4f4f5] min-h-screen antialiased selection:bg-[#f2a33a] selection:text-black">
         {children}
       </body>
     </html>

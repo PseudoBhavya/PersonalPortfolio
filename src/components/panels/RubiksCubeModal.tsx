@@ -359,10 +359,10 @@ export const RubiksCubeModal: React.FC<RubiksCubeModalProps> = () => {
 
     const scene = new THREE.Scene();
 
-    // Perspective camera with clean, comfortable FOV and framing
+    // Perspective camera with balanced studio framing
     const camera = new THREE.PerspectiveCamera(32, width / height, 0.1, 100);
-    camera.position.set(0, 0, 11.2);
-    camera.lookAt(0, 0, 0);
+    camera.position.set(0, 0.55, 11.4);
+    camera.lookAt(0, -0.15, 0);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setSize(width, height);
@@ -400,21 +400,22 @@ export const RubiksCubeModal: React.FC<RubiksCubeModalProps> = () => {
       ctx.fillRect(0, 0, 128, 128);
     }
     const shadowTexture = new THREE.CanvasTexture(shadowCanvas);
-    const shadowGeo = new THREE.PlaneGeometry(4.2, 4.2);
+    const shadowGeo = new THREE.PlaneGeometry(3.0, 3.0);
     const shadowMat = new THREE.MeshBasicMaterial({
       map: shadowTexture,
       transparent: true,
-      opacity: 0.65,
+      opacity: 0.72,
       depthWrite: false,
     });
     const shadowMesh = new THREE.Mesh(shadowGeo, shadowMat);
     shadowMesh.rotation.x = -Math.PI / 2;
-    shadowMesh.position.y = -2.1;
+    shadowMesh.position.y = -1.72;
     scene.add(shadowMesh);
 
-    // Master Cube Group
+    // Master Cube Group (scaled comfortably above the studio mat)
     const cubeGroup = new THREE.Group();
-    cubeGroup.scale.set(0.9, 0.9, 0.9);
+    cubeGroup.scale.set(0.62, 0.62, 0.62);
+    cubeGroup.position.set(0, 0.15, 0);
     cubeGroup.rotation.x = 0.42;
     cubeGroup.rotation.y = -0.62;
     scene.add(cubeGroup);
@@ -576,6 +577,7 @@ export const RubiksCubeModal: React.FC<RubiksCubeModalProps> = () => {
 
   // Pointer Down: Raycast to detect clicked cubie & initialize drag
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement)?.closest('button')) return;
     if (e.button !== 0 || !sceneRef.current) return;
     e.preventDefault();
 
@@ -792,119 +794,129 @@ export const RubiksCubeModal: React.FC<RubiksCubeModalProps> = () => {
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerLeave={handlePointerUp}
-      className="relative w-full h-full select-none cursor-grab active:cursor-grabbing overflow-hidden touch-none"
+      className="relative w-full h-full bg-[#090a0c] select-none cursor-grab active:cursor-grabbing overflow-hidden touch-none"
     >
-      {/* 3D WebGL Canvas Layer (Full Screen, Transparent) */}
-      <div ref={mountRef} className="absolute inset-0 w-full h-full pointer-events-none" />
+      {/* Studio Tabletop & Slatted Wall Background */}
+      <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden">
+        <img
+          src="/images/rubiks-bg.jpg"
+          alt=""
+          className="w-full h-full object-cover object-center"
+        />
+      </div>
 
-      {/* Top Toggle Dock: Rotate View vs Turn Layers (Clean, Tactile, Anti-AI) */}
-      <div className="absolute top-6 left-1/2 -translate-x-1/2 z-30 pointer-events-auto flex items-center p-1 rounded-xl bg-zinc-950/90 border border-zinc-800 shadow-2xl backdrop-blur-md">
+      {/* 3D WebGL Canvas Layer (Full Screen, Transparent) */}
+      <div ref={mountRef} className="absolute inset-0 z-10 w-full h-full pointer-events-none" />
+
+      {/* Top Mode Toggle: Plain Text Controls */}
+      <div className="absolute top-6 left-1/2 -translate-x-1/2 z-30 pointer-events-auto flex items-center gap-6">
         <button
           onClick={() => setControlMode('rotate')}
-          className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg font-mono text-xs font-bold transition-all cursor-pointer ${
+          className={`flex items-center gap-1.5 pb-1 font-sans text-xs font-medium transition-colors duration-150 cursor-pointer border-b-2 ${
             controlMode === 'rotate'
-              ? 'bg-amber-500 text-zinc-950 shadow-sm'
-              : 'text-zinc-400 hover:text-white hover:bg-zinc-900'
+              ? 'border-[#f2a33a] text-white'
+              : 'border-transparent text-zinc-400 hover:text-white'
           }`}
           title="Freely rotate the cube view in 3D"
         >
           <RotateCw className="w-3.5 h-3.5" />
-          <span>ROTATE VIEW</span>
+          <span>Rotate view</span>
         </button>
 
         <button
           onClick={() => setControlMode('layers')}
-          className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg font-mono text-xs font-bold transition-all cursor-pointer ${
+          className={`flex items-center gap-1.5 pb-1 font-sans text-xs font-medium transition-colors duration-150 cursor-pointer border-b-2 ${
             controlMode === 'layers'
-              ? 'bg-amber-500 text-zinc-950 shadow-sm'
-              : 'text-zinc-400 hover:text-white hover:bg-zinc-900'
+              ? 'border-[#f2a33a] text-white'
+              : 'border-transparent text-zinc-400 hover:text-white'
           }`}
-          title="Fix cube orientation and swipe on layers to turn them"
+          title="Swipe layers to turn"
         >
           <Layers className="w-3.5 h-3.5" />
-          <span>TURN LAYERS</span>
+          <span>Turn layers</span>
         </button>
       </div>
 
-      {/* Solved Banner Alert */}
+      {/* Solved Notice */}
       {solvedMessage && (
-        <div className="absolute top-18 left-1/2 -translate-x-1/2 z-30 pointer-events-none animate-in fade-in slide-in-from-top-3 duration-200">
-          <div className="px-4 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-mono text-xs font-bold shadow-xl flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+        <div className="absolute top-16 left-1/2 -translate-x-1/2 z-30 pointer-events-none">
+          <div className="text-[#f2a33a] font-mono text-xs font-medium flex items-center gap-2">
+            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
             <span>{solvedMessage}</span>
           </div>
         </div>
       )}
 
       {/* Mode Instruction Hint */}
-      <div className="absolute top-18 left-1/2 -translate-x-1/2 z-10 pointer-events-none text-center">
-        <span className="font-mono text-[10px] uppercase tracking-widest text-zinc-500/80">
-          {controlMode === 'rotate'
-            ? 'DRAG TO ROTATE VIEW IN 3D'
-            : 'SWIPE ANY LAYER TO TURN • KEYS: U, D, L, R, F, B'}
-        </span>
+      <div className="absolute top-16 left-1/2 -translate-x-1/2 z-20 pointer-events-none text-center">
+        {!solvedMessage && (
+          <span className="font-mono text-[11px] text-zinc-500">
+            {controlMode === 'rotate'
+              ? 'Drag anywhere to rotate'
+              : 'Swipe a layer to turn, or press U D L R F B'}
+          </span>
+        )}
       </div>
 
-      {/* Clean Tactile Floating Dock (Bottom Center) - Zero AI Boxes */}
-      <div className="absolute bottom-8 left-1/2 -translate-x-1/2 z-30 pointer-events-auto flex items-center gap-2.5">
+      {/* Bottom Controls (Solid Hardware Style, No Blur/Glass) */}
+      <div className="absolute bottom-8 left-1/2 -translate-x-1/2 z-30 pointer-events-auto flex items-center gap-3">
         {/* Speedcube Stopwatch */}
-        <div
+        <button
+          type="button"
           onClick={() => {
             if (!isScrambling && !isSolving) {
               setTimerRunning((prev) => !prev);
             }
           }}
-          className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-zinc-950/90 hover:bg-zinc-900 border border-zinc-800 text-white font-mono text-xs font-bold shadow-xl transition-all cursor-pointer"
-          title="Click to start/pause timer"
+          className="flex items-center gap-2 px-3 py-1.5 rounded-md border border-zinc-800 bg-[#121215] text-white font-mono text-xs transition-colors cursor-pointer hover:border-zinc-600 tabular-nums"
+          title="Click to start or pause timer"
         >
-          <Timer className="w-3.5 h-3.5 text-amber-400" />
+          <Timer className="w-3.5 h-3.5 text-zinc-400" />
           <span>{formattedTimer}</span>
-        </div>
+        </button>
 
         {/* Scramble Button */}
         <button
           onClick={handleScramble}
           disabled={isScrambling || isSolving}
-          className={`flex items-center gap-1.5 px-4 py-2.5 rounded-xl font-mono text-xs font-bold shadow-xl transition-all cursor-pointer active:scale-95 ${
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md font-sans text-xs font-medium transition-colors cursor-pointer border ${
             isScrambling
-              ? 'bg-zinc-800 text-zinc-400 border border-zinc-700 cursor-not-allowed'
-              : 'bg-zinc-950/90 hover:bg-zinc-900 text-zinc-200 hover:text-white border border-zinc-800 hover:border-zinc-700'
+              ? 'bg-[#121215] text-zinc-600 border-zinc-800 cursor-not-allowed'
+              : 'text-zinc-200 hover:text-white border-zinc-800 hover:border-zinc-600 bg-[#121215]'
           }`}
         >
-          <Shuffle className="w-3.5 h-3.5 text-sky-400" />
-          <span>{isScrambling ? 'SCRAMBLING...' : 'SCRAMBLE'}</span>
+          <Shuffle className="w-3 h-3 text-zinc-400" />
+          <span>{isScrambling ? 'Scrambling...' : 'Scramble'}</span>
         </button>
 
         {/* Solve with Kociemba Engine Button */}
         <button
           onClick={handleSolve}
           disabled={isScrambling || isSolving}
-          className={`flex items-center gap-1.5 px-4.5 py-2.5 rounded-xl font-mono text-xs font-bold shadow-xl transition-all cursor-pointer active:scale-95 ${
-            isSolving
-              ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 cursor-not-allowed'
-              : 'bg-amber-500 hover:bg-amber-400 text-zinc-950 shadow-[0_0_20px_rgba(245,158,11,0.25)] hover:shadow-[0_0_24px_rgba(245,158,11,0.4)]'
+          className={`flex items-center gap-1.5 px-4 py-1.5 rounded-md font-sans text-xs font-semibold transition-colors cursor-pointer bg-[#f2a33a] hover:bg-[#f5b45c] text-black ${
+            isSolving ? 'opacity-80 cursor-not-allowed' : ''
           }`}
         >
           {isSolving ? (
-            <Sparkles className="w-3.5 h-3.5 animate-spin" />
+            <Sparkles className="w-3 h-3 animate-spin text-black" />
           ) : (
-            <Play className="w-3.5 h-3.5 fill-current" />
+            <Play className="w-3 h-3 fill-current text-black" />
           )}
           <span>
             {isSolving && solveStep
-              ? `SOLVING (${solveStep.current}/${solveStep.total})`
-              : 'SOLVE (KOCIEMBA)'}
+              ? `Solving ${solveStep.current} of ${solveStep.total}`
+              : 'Solve'}
           </span>
         </button>
 
         {/* Reset Button */}
         <button
           onClick={handleReset}
-          className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-zinc-950/90 hover:bg-zinc-900 text-zinc-400 hover:text-white border border-zinc-800 hover:border-zinc-700 font-mono text-xs font-bold shadow-xl transition-all cursor-pointer active:scale-95"
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-zinc-300 hover:text-white border border-zinc-800 hover:border-zinc-600 bg-[#121215] font-sans text-xs font-medium transition-colors cursor-pointer"
           title="Reset Cube"
         >
-          <RotateCcw className="w-3.5 h-3.5" />
-          <span>RESET</span>
+          <RotateCcw className="w-3 h-3" />
+          <span>Reset</span>
         </button>
       </div>
     </div>

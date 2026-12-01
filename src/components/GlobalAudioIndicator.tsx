@@ -2,26 +2,65 @@
 
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Play, Pause } from 'lucide-react';
-import { useAudio } from '@/context/AudioContext';
+import { Play } from 'lucide-react';
+import { useAudio, AUDIO_GENRES } from '@/context/AudioContext';
+import { NowPlaying, NowPlayingTrack } from '@/components/kokonutui/liquid-glass-card';
+
+const AUDIO_TRACKS: NowPlayingTrack[] = [
+  { title: "Ambient Flow", artist: "Atmospheric Soundscape", duration: 180, artwork: 0 },
+  { title: "House Groove", artist: "Deep Session", duration: 210, artwork: 1 },
+  { title: "Techno Pulse", artist: "Cybernetic Sound", duration: 240, artwork: 2 },
+  { title: "Smooth Jazz", artist: "Midnight Brass", duration: 195, artwork: 0 },
+  { title: "Lo-Fi Study", artist: "Bhavya Chill", duration: 165, artwork: 1 },
+  { title: "Synthwave Grid", artist: "80s Neon Drive", duration: 225, artwork: 2 },
+];
 
 export const GlobalAudioIndicator: React.FC = () => {
-  const { currentGenre, isPlaying, hasStarted, togglePlay } = useAudio();
+  const { currentGenre, selectedIndex, isPlaying, togglePlay, playGenre } = useAudio();
+
+  const currentTrackIndex = selectedIndex >= 0 && selectedIndex < AUDIO_TRACKS.length ? selectedIndex : 1;
+
+  const handleTrackChange = (nextIndex: number) => {
+    if (nextIndex >= 0 && nextIndex < AUDIO_GENRES.length) {
+      playGenre(AUDIO_GENRES[nextIndex], nextIndex);
+    }
+  };
 
   return (
-    <AnimatePresence>
-      {hasStarted && (
-        <motion.div
-          initial={{ opacity: 0, y: 16, scale: 0.92 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: 16, scale: 0.92 }}
-          transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
-          className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 select-none pointer-events-auto"
-        >
-          <div
+    <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 select-none pointer-events-auto">
+      <AnimatePresence mode="wait">
+        {isPlaying ? (
+          /* Expanded Black & White Now Playing Vinyl Card (shown exclusively when music is playing) */
+          <motion.div
+            key="now-playing-card"
+            initial={{ opacity: 0, y: 16, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12, scale: 0.96 }}
+            transition={{ type: 'spring', stiffness: 380, damping: 28 }}
+            className="relative w-[240px] sm:w-[255px] shrink-0"
+          >
+            <NowPlaying
+              tracks={AUDIO_TRACKS}
+              defaultTrack={currentTrackIndex}
+              isPlayingExternal={isPlaying}
+              onTogglePlay={togglePlay}
+              onTrackChange={handleTrackChange}
+              accent="#ffffff"
+              glassEffect={false}
+              compact={true}
+            />
+          </motion.div>
+        ) : (
+          /* Minimalist Black & White Play Pill (shown only when paused/stopped) */
+          <motion.div
+            key="capsule-pill"
+            initial={{ opacity: 0, y: 12, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12, scale: 0.96 }}
+            transition={{ type: 'spring', stiffness: 380, damping: 28 }}
             onClick={togglePlay}
-            className="group flex items-center gap-3 px-3.5 py-2 rounded-full bg-[#0c0d12]/90 hover:bg-[#14161f] border border-zinc-700/80 hover:border-zinc-500 shadow-2xl transition-all cursor-pointer backdrop-blur-md active:scale-95"
-            title={`${isPlaying ? 'Pause' : 'Play'} ${currentGenre}`}
+            className="group flex items-center gap-4 pl-4 pr-1.5 py-1.5 rounded-full bg-black border border-zinc-800 hover:border-zinc-600 shadow-[0_16px_36px_rgba(0,0,0,0.85)] transition-all duration-150 cursor-pointer active:scale-[0.98]"
+            title={`Play ${currentGenre}`}
             role="button"
             tabIndex={0}
             onKeyDown={(e) => {
@@ -31,58 +70,37 @@ export const GlobalAudioIndicator: React.FC = () => {
               }
             }}
           >
-            {/* Animated Equalizer Wave Bars */}
-            <div className="flex items-end justify-center gap-[3px] h-4 w-4">
-              {[0.4, 0.9, 0.6, 1.0].map((scale, i) => (
-                <motion.span
+            {/* Resting Equalizer Dots */}
+            <div className="flex items-center gap-[3px] h-3.5">
+              {[0, 1, 2, 3].map((i) => (
+                <span
                   key={i}
-                  animate={
-                    isPlaying
-                      ? {
-                          height: ['20%', `${Math.round(scale * 100)}%`, '30%'],
-                        }
-                      : { height: '25%' }
-                  }
-                  transition={
-                    isPlaying
-                      ? {
-                          duration: 0.6 + i * 0.15,
-                          repeat: Infinity,
-                          repeatType: 'reverse',
-                          ease: 'easeInOut',
-                        }
-                      : { duration: 0.2 }
-                  }
-                  className={`w-[2.5px] rounded-full transition-colors ${
-                    isPlaying ? 'bg-amber-400' : 'bg-zinc-500'
-                  }`}
+                  className="w-[2.5px] h-[5px] rounded-full bg-zinc-500 group-hover:bg-zinc-300 transition-colors"
                 />
               ))}
             </div>
 
             {/* Current Genre Name */}
-            <div className="flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-zinc-300 group-hover:text-white transition-colors">
+            <div className="flex items-center font-mono text-xs sm:text-[13px] font-bold uppercase tracking-[0.22em] text-white">
               <span>{currentGenre}</span>
             </div>
 
-            {/* Play/Pause Circular Icon Button */}
+            {/* Crisp White Play Button */}
             <button
               onClick={(e) => {
                 e.stopPropagation();
                 togglePlay();
               }}
-              className="w-7 h-7 rounded-full bg-white text-black hover:bg-zinc-200 flex items-center justify-center transition-all cursor-pointer shadow-md"
-              aria-label={isPlaying ? 'Pause music' : 'Play music'}
+              className="w-8 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer bg-white text-black hover:bg-zinc-200 active:scale-95"
+              aria-label="Play music"
             >
-              {isPlaying ? (
-                <Pause className="w-3.5 h-3.5 fill-current" />
-              ) : (
-                <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
-              )}
+              <Play className="w-3.5 h-3.5 fill-black text-black ml-0.5" />
             </button>
-          </div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
   );
 };
+
+export default GlobalAudioIndicator;

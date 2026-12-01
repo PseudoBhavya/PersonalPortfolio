@@ -1,393 +1,528 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Image from 'next/image';
-import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowLeft } from 'lucide-react';
+import { motion, AnimatePresence, useMotionValue, useSpring, useReducedMotion } from 'framer-motion';
+import {
+  ArrowLeft,
+  Monitor,
+  Laptop,
+  Headphones,
+  Keyboard,
+  Boxes,
+  Compass,
+  Sparkles,
+  Gamepad2,
+  BookOpen,
+} from 'lucide-react';
 
 import { ProjectsPanel } from './panels/ProjectsPanel';
 import { TechStackPanel } from './panels/TechStackPanel';
 import { RubiksCubeModal } from './panels/RubiksCubeModal';
 import { AboutPanel } from './panels/AboutPanel';
-import { EducationPanel } from './panels/EducationPanel';
+import { NotebookTypingPanel } from './panels/NotebookTypingPanel';
 import { JourneyPanel } from './panels/JourneyPanel';
 import { AmbientSoundPanel } from './panels/AmbientSoundPanel';
 import { ContactPanel } from './panels/ContactPanel';
+import { DeskLivePhoneScreen } from './contact/DeskLivePhoneScreen';
 
 interface DeskWorkspaceProps {
   onBack: () => void;
 }
 
-export interface DeskObject {
+export interface DeskHotspot {
   id: string;
+  index: string;
+  targetPanelId: string;
   name: string;
-  label: string;
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-  borderRadius?: string;
-  tooltipPosition?: 'top' | 'bottom';
-  panelSide: 'left' | 'right' | 'center';
+  category: string;
+  title: string;
+  subtitle: string;
+  description: string;
+  tags: string[];
+  icon: React.ComponentType<{ className?: string }>;
+  left: number; // percentage
+  top: number; // percentage
+  width: number; // percentage
+  height: number; // percentage
+  dotPos: { left: number; top: number }; // percentage inside hotspot
+  tooltipSide?: 'top' | 'bottom' | 'center';
 }
 
-export const DESK_OBJECTS: DeskObject[] = [
+export const DESK_HOTSPOTS: DeskHotspot[] = [
+  // 1. Studio Display (Top Monitor) -> ProjectsPanel
   {
-    id: 'laptop',
-    name: 'Laptop',
-    label: 'My Projects',
+    id: 'projects',
+    index: '01',
+    targetPanelId: 'projects', // renders ProjectsPanel
+    name: 'Studio Display',
+    category: 'Work',
+    title: 'Projects',
+    subtitle: 'Full-stack apps and AI tools',
+    description: 'Web apps and tools I built using Next.js, React, Gemini API, Spring Boot, and Python.',
+    tags: ['Next.js', 'React', 'Gemini API'],
+    icon: Monitor,
+    left: 24.2,
+    top: 0.0,
+    width: 55.5,
+    height: 13.7,
+    dotPos: { left: 50, top: 60 },
+    tooltipSide: 'bottom',
+  },
+  // 2. MacBook Pro (Laptop) -> Profile & Chat
+  {
+    id: 'profile',
+    index: '02',
+    targetPanelId: 'laptop', // renders AboutPanel
+    name: 'MacBook Pro',
+    category: 'Profile',
+    title: 'Bhavya Pandey',
+    subtitle: 'Interactive chat',
+    description: 'Ask questions about my background, skills, and projects.',
+    tags: ['Bio', 'Chat'],
+    icon: Laptop,
     left: 0.0,
-    top: 9.8,
-    width: 35.3,
-    height: 72.5,
-    borderRadius: '20px',
-    tooltipPosition: 'top',
-    panelSide: 'right',
+    top: 10.5,
+    width: 35.0,
+    height: 64.1,
+    dotPos: { left: 45, top: 48 },
+    tooltipSide: 'center',
   },
-  {
-    id: 'rubiks-cube',
-    name: "Rubik's Cube",
-    label: 'Play With Me',
-    left: 45.0,
-    top: 25.5,
-    width: 9.2,
-    height: 15.5,
-    borderRadius: '14px',
-    tooltipPosition: 'top',
-    panelSide: 'center',
-  },
-  {
-    id: 'keyboard',
-    name: 'Mechanical Keyboard',
-    label: 'My Tech Stack',
-    left: 36.0,
-    top: 51.2,
-    width: 31.5,
-    height: 19.0,
-    borderRadius: '12px',
-    tooltipPosition: 'top',
-    panelSide: 'right',
-  },
-  {
-    id: 'notebook',
-    name: 'Teal Notebook & Pen',
-    label: 'About Me',
-    left: 80.5,
-    top: 44.5,
-    width: 17.5,
-    height: 35.5,
-    borderRadius: '16px',
-    tooltipPosition: 'top',
-    panelSide: 'left',
-  },
-  {
-    id: 'books',
-    name: 'Stack of Books',
-    label: 'Education & Certs',
-    left: 64.0,
-    top: 36.0,
-    width: 15.0,
-    height: 14.0,
-    borderRadius: '12px',
-    tooltipPosition: 'top',
-    panelSide: 'left',
-  },
-  {
-    id: 'globe',
-    name: 'Desk Globe',
-    label: 'My Journey',
-    left: 80.5,
-    top: 5.0,
-    width: 18.0,
-    height: 35.5,
-    borderRadius: '50%',
-    tooltipPosition: 'bottom',
-    panelSide: 'left',
-  },
+  // 3. Headphones on Stand -> Ambient Sound Wheel
   {
     id: 'headphones',
+    index: '03',
+    targetPanelId: 'ambient-sound', // renders AmbientSoundPanel
     name: 'Headphones',
-    label: 'Ambient Sound',
-    left: 62.0,
-    top: 13.5,
-    width: 16.2,
-    height: 38.5,
-    borderRadius: '28px',
-    tooltipPosition: 'top',
-    panelSide: 'left',
+    category: 'Sound',
+    title: 'Music selector',
+    subtitle: 'Pick a background track',
+    description: 'Select Ambient, House, Techno, Jazz, Lo-Fi, or Synthwave audio.',
+    tags: ['Ambient', 'House', 'Lo-Fi'],
+    icon: Headphones,
+    left: 63.3,
+    top: 14.0,
+    width: 13.7,
+    height: 32.6,
+    dotPos: { left: 50, top: 48 },
+    tooltipSide: 'top',
   },
+  // 4. Mechanical Keyboard -> Tech Stack Basketball Game
   {
-    id: 'smartphone',
-    name: 'Smartphone',
-    label: 'Socials & Contact',
-    left: 82.0,
-    top: 76.0,
-    width: 15.0,
-    height: 18.0,
-    borderRadius: '12px',
-    tooltipPosition: 'top',
-    panelSide: 'left',
+    id: 'keyboard',
+    index: '04',
+    targetPanelId: 'basketball', // renders TechStackPanel
+    name: 'Keyboard',
+    category: 'Stack',
+    title: 'Tech Stack Basketball',
+    subtitle: 'Physics hoop game',
+    description: 'Drag and shoot the basketball to flip through frontend, backend, database, AI, and cloud stacks.',
+    tags: ['Three.js', 'Cannon.js'],
+    icon: Keyboard,
+    left: 37.5,
+    top: 58.5,
+    width: 29.5,
+    height: 17.5,
+    dotPos: { left: 50, top: 50 },
+    tooltipSide: 'top',
+  },
+  // 5. Rubik's Cube -> 3D Speedcube Solver
+  {
+    id: 'rubiks-cube',
+    index: '05',
+    targetPanelId: 'rubiks-cube', // renders RubiksCubeModal
+    name: "Rubik's Cube",
+    category: 'Puzzle',
+    title: '3D Speedcube',
+    subtitle: 'Interactive cube with Kociemba solver',
+    description: 'Turn layers in 3D, scramble the cube, and run the two-phase solver.',
+    tags: ['Three.js', 'Kociemba'],
+    icon: Boxes,
+    left: 46.5,
+    top: 25.6,
+    width: 6.8,
+    height: 13.8,
+    dotPos: { left: 50, top: 50 },
+    tooltipSide: 'top',
+  },
+  // 6. Desk Globe -> Journey Timeline
+  {
+    id: 'globe',
+    index: '07',
+    targetPanelId: 'globe', // renders JourneyPanel
+    name: 'Desk Globe',
+    category: 'Timeline',
+    title: 'Journey',
+    subtitle: 'Hackathons, campus roles, and athletics',
+    description: 'Key events across my computer science degree, CIT Coimbatore hackathon, esports, and track.',
+    tags: ['CIT Hackathon', 'Class Rep', 'Esports', 'Athletics'],
+    icon: Compass,
+    left: 81.5,
+    top: 6.3,
+    width: 16.0,
+    height: 31.9,
+    dotPos: { left: 50, top: 48 },
+    tooltipSide: 'bottom',
+  },
+  // 8. PS5 Controller -> Tech Stack Game
+  {
+    id: 'controller',
+    index: '08',
+    targetPanelId: 'basketball', // renders TechStackPanel
+    name: 'PS5 Controller',
+    category: 'Stack',
+    title: 'Tech Stack Basketball',
+    subtitle: 'Physics hoop game',
+    description: 'Shoot basketballs into the hoop to flip through my tech stack.',
+    tags: ['Three.js', 'Cannon.js'],
+    icon: Gamepad2,
+    left: 52.7,
+    top: 40.3,
+    width: 12.1,
+    height: 14.0,
+    dotPos: { left: 50, top: 50 },
+    tooltipSide: 'top',
+  },
+  // 9. Spiral Notebook -> Developer Typing Challenge
+  {
+    id: 'notebook',
+    index: '09',
+    targetPanelId: 'notebook', // renders NotebookTypingPanel
+    name: 'Notebook',
+    category: 'Typing',
+    title: 'Typing Test and Contact',
+    subtitle: 'Speed test and quick links',
+    description: 'Type code snippets on a mechanical keyboard sound engine.',
+    tags: ['Typing', 'Contact'],
+    icon: BookOpen,
+    left: 80.9,
+    top: 43.8,
+    width: 17.2,
+    height: 28.7,
+    dotPos: { left: 50, top: 50 },
+    tooltipSide: 'top',
   },
 ];
 
-const DESK_IMAGE = '/desk-bg.jpg';
+const DESK_IMAGE = '/images/DeskBgUpdated.png';
 
 export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const deskRef = useRef<HTMLDivElement | null>(null);
+  const prefersReducedMotion = useReducedMotion();
+
+  // Hotspot & Panel State
   const [hoveredId, setHoveredId] = useState<string | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedPanel, setSelectedPanel] = useState<string | null>(null);
+  const [clickedHotspotId, setClickedHotspotId] = useState<string | null>(null);
+  const [deskSize, setDeskSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
+
+  // Subtle 2.5D cursor parallax on the desk container (desk photo + projected phone screen tilt together)
+  const rawRotateX = useMotionValue(0);
+  const rawRotateY = useMotionValue(0);
+  const rotateX = useSpring(rawRotateX, { stiffness: 130, damping: 24, mass: 0.55 });
+  const rotateY = useSpring(rawRotateY, { stiffness: 130, damping: 24, mass: 0.55 });
 
   useEffect(() => {
-    const timer = setTimeout(() => {
+    const el = deskRef.current;
+    if (!el) return;
+    const syncSize = () => {
+      setDeskSize({ w: el.clientWidth, h: el.clientHeight });
+    };
+    syncSize();
+    const ro = new ResizeObserver(syncSize);
+    ro.observe(el);
+    window.addEventListener('resize', syncSize);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', syncSize);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (selectedPanel || prefersReducedMotion) {
+      rawRotateX.set(0);
+      rawRotateY.set(0);
+    }
+  }, [selectedPanel, prefersReducedMotion, rawRotateX, rawRotateY]);
+
+  const handleDeskMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (selectedPanel || prefersReducedMotion) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+    const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+    rawRotateY.set(nx * 1.8);
+    rawRotateX.set(-ny * 1.35);
+  };
+
+  const handleDeskMouseLeave = () => {
+    rawRotateX.set(0);
+    rawRotateY.set(0);
+  };
+
+  const playTactileClick = () => {
+    try {
+      const audio = new Audio('/assets/sounds/click-soft.mp3');
+      audio.volume = 0.45;
+      audio.play().catch(() => {});
+    } catch {}
+  };
+
+  // URL Hash/Query listener for direct panel deep linking
+  useEffect(() => {
+    const checkTargetPanel = () => {
       const search = window.location.search;
       const match = search.match(/panel=([a-z-]+)/);
       if (match) {
-        const id = match[1] === 'book' ? 'notebook' : match[1];
-        if (DESK_OBJECTS.some((o) => o.id === id)) {
-          setSelectedId(id);
-        }
-      } else if (window.location.hash) {
-        const rawHash = window.location.hash.replace('#', '');
-        const hashId = rawHash === 'book' ? 'notebook' : rawHash;
-        if (DESK_OBJECTS.some((o) => o.id === hashId)) {
-          setSelectedId(hashId);
-        }
+        const id = match[1];
+        if (id === 'keyboard' || id === 'basketball') setSelectedPanel('basketball');
+        else if (id === 'rubiks-cube' || id === 'rubiks') setSelectedPanel('rubiks-cube');
+        else if (id === 'projects' || id === 'monitor' || id === 'left-monitor') setSelectedPanel('projects');
+        else if (id === 'laptop' || id === 'profile' || id === 'about' || id === 'macbook') setSelectedPanel('laptop');
+        else if (id === 'notebook' || id === 'typing' || id === 'challenge') setSelectedPanel('notebook');
+        else if (id === 'smartphone' || id === 'contact' || id === 'phone') setSelectedPanel('smartphone');
+        else if (id === 'headphones' || id === 'audio' || id === 'sound') setSelectedPanel('ambient-sound');
+        else if (id === 'globe' || id === 'journey') setSelectedPanel('globe');
       }
-    }, 0);
-    return () => clearTimeout(timer);
+    };
+    checkTargetPanel();
+    window.addEventListener('popstate', checkTargetPanel);
+    return () => window.removeEventListener('popstate', checkTargetPanel);
   }, []);
 
-  const selectedObject = DESK_OBJECTS.find((o) => o.id === selectedId) || null;
-
-  // Keyboard navigation: Escape key closes active panel
+  // Keyboard navigation: Escape key closes active panel (unless typing inside form field)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setSelectedId(null);
+        const tag = document.activeElement?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA') {
+          (document.activeElement as HTMLElement | null)?.blur();
+          return;
+        }
+        setSelectedPanel(null);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  const handleSelectObject = (id: string) => {
-    setSelectedId(id);
+  const handleHotspotClick = (hotspot: DeskHotspot) => {
+    playTactileClick();
+    setClickedHotspotId(hotspot.id);
+    setTimeout(() => {
+      setSelectedPanel(hotspot.targetPanelId);
+      setClickedHotspotId(null);
+    }, 120);
   };
 
   const handleClosePanel = () => {
-    setSelectedId(null);
+    setSelectedPanel(null);
   };
-
-  const renderActivePanel = () => {
-    if (!selectedId) return null;
-    switch (selectedId) {
-      case 'laptop':
-        return <ProjectsPanel onClose={handleClosePanel} />;
-      case 'keyboard':
-        return <TechStackPanel onClose={handleClosePanel} />;
-      case 'rubiks-cube':
-        return <RubiksCubeModal onClose={handleClosePanel} />;
-      case 'notebook':
-        return <AboutPanel onClose={handleClosePanel} />;
-      case 'books':
-        return <EducationPanel onClose={handleClosePanel} />;
-      case 'globe':
-        return <JourneyPanel onClose={handleClosePanel} />;
-      case 'headphones':
-        return <AmbientSoundPanel onClose={handleClosePanel} />;
-      case 'smartphone':
-        return <ContactPanel onClose={handleClosePanel} />;
-      default:
-        return null;
-    }
-  };
-
-  // Calculate transform origin for click-to-zoom camera physics
-  const zoomOriginX = selectedObject ? selectedObject.left + selectedObject.width / 2 : 50;
-  const zoomOriginY = selectedObject ? selectedObject.top + selectedObject.height / 2 : 50;
 
   return (
-    <div className="relative h-screen w-screen overflow-hidden bg-black select-none flex items-center justify-center p-4 sm:p-6 md:p-8">
-      {/* Subtle Ambient Radial Backlight behind the desk */}
-      <div
-        className="absolute inset-0 pointer-events-none"
-        style={{
-          background:
-            'radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.03) 0%, rgba(0, 0, 0, 0.98) 75%)',
-        }}
-      />
-
-      {/* Top Navigation Bar: Minimalist Back & Reset */}
-      <div className="absolute top-6 inset-x-8 z-[60] flex items-center justify-between pointer-events-none">
-        <motion.button
-          onClick={selectedId ? handleClosePanel : onBack}
-          initial={{ opacity: 0, y: -6 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.35, delay: 0.1 }}
-          className="pointer-events-auto flex items-center gap-2.5 px-4 py-2 rounded-xl bg-zinc-900/95 hover:bg-zinc-800 border border-zinc-700 hover:border-zinc-500 text-xs font-mono font-bold uppercase tracking-[0.18em] text-zinc-300 hover:text-white transition-all duration-200 cursor-pointer group shadow-2xl backdrop-blur-md active:scale-95"
-          aria-label={selectedId ? 'Back to Desk' : 'Back to Hero'}
-        >
-          <ArrowLeft className="w-4 h-4 text-[#F2A33A] transition-transform duration-200 group-hover:-translate-x-1" />
-          <span>{selectedId ? 'Back to Desk' : 'Back to Home'}</span>
-        </motion.button>
-
-        {selectedId && (
-          <motion.button
-            onClick={handleClosePanel}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="pointer-events-auto px-3 py-1.5 rounded-lg bg-zinc-900/80 border border-zinc-800 text-[10px] font-mono uppercase tracking-[0.2em] text-zinc-400 hover:text-zinc-200 transition-colors shadow-lg"
-          >
-            Press ESC to close
-          </motion.button>
+    <div
+      ref={containerRef}
+      onMouseMove={handleDeskMouseMove}
+      onMouseLeave={handleDeskMouseLeave}
+      style={{ perspective: '1600px' }}
+      className="relative h-screen w-screen overflow-hidden bg-black select-none"
+    >
+      {/* Top Navigation Bar: Plain Back Text Link with Arrow */}
+      {selectedPanel !== 'notebook' &&
+        selectedPanel !== 'smartphone' &&
+        selectedPanel !== 'globe' && (
+          <div className="absolute top-6 inset-x-6 sm:inset-x-8 z-[60] flex items-center justify-between pointer-events-none">
+            <button
+              type="button"
+              onClick={selectedPanel ? handleClosePanel : onBack}
+              className="pointer-events-auto group inline-flex items-center gap-2 text-sm font-medium text-zinc-300 hover:text-white transition-colors duration-150 cursor-pointer"
+              aria-label="Back"
+            >
+              <ArrowLeft className="w-4 h-4 transition-transform duration-150 group-hover:-translate-x-0.5" />
+              <span>Back</span>
+            </button>
+          </div>
         )}
-      </div>
 
-      {/* Reframed Minimalist Desk Canvas (Borderless, soft feathered edges) */}
+      {/* =========================================================================
+          FULLSCREEN DESK BACKGROUND & PRECISELY ALIGNED INTERACTIVE OBJECTS
+          Locked aspect ratio math matches CSS object-cover without stretching or borders
+          ========================================================================= */}
       <motion.div
-        className="relative overflow-hidden flex-shrink-0"
+        ref={deskRef}
+        className="absolute left-1/2 top-1/2 overflow-hidden select-none will-change-transform"
         style={{
-          width: 'min(92vw, calc(82vh * 2752 / 1536))',
-          height: 'min(82vh, calc(92vw * 1536 / 2752))',
-          transformOrigin: `${zoomOriginX}% ${zoomOriginY}%`,
-          WebkitMaskImage:
-            'radial-gradient(ellipse at center, black 72%, transparent 100%)',
-          maskImage:
-            'radial-gradient(ellipse at center, black 72%, transparent 100%)',
-        }}
-        animate={{
-          scale: selectedId ? 1.08 : 1.0,
-        }}
-        transition={{
-          duration: 0.7,
-          ease: [0.22, 1, 0.36, 1],
+          width: 'max(100vw, calc(100vh * 2752 / 1536))',
+          height: 'max(100vh, calc(100vw * 1536 / 2752))',
+          x: '-50%',
+          y: '-50%',
+          rotateX,
+          rotateY,
+          scale: prefersReducedMotion || selectedPanel ? 1 : 1.032,
         }}
       >
-        {/* Base Desk Image: Clean and natural, never dimmed on hover to prevent cutouts */}
-        <div
-          className="absolute inset-0 transition-[filter] duration-300 ease-out"
-          style={{
-            filter: selectedId
-              ? 'brightness(0.68) contrast(1.05)'
-              : 'brightness(1.0)',
-          }}
-        >
-          <Image
-            src={DESK_IMAGE}
-            alt="Desk Workspace"
-            fill
-            priority
-            unoptimized
-            sizes="(max-width: 1200px) 92vw, 1400px"
-            className="object-cover select-none pointer-events-none"
-            draggable={false}
-          />
-        </div>
+        {/* Fullscreen Base Desk Image */}
+        <Image
+          src={DESK_IMAGE}
+          alt="Interactive Desk Workspace Diorama"
+          fill
+          priority
+          unoptimized
+          className="object-cover w-full h-full select-none pointer-events-none"
+          draggable={false}
+        />
 
-        {/* Interactive Hotspots Layer */}
-        {DESK_OBJECTS.map((obj) => {
-          const isHovered = hoveredId === obj.id && !selectedId;
-          const isSelected = selectedId === obj.id;
+        {/* Live Perspective-Mapped iPhone Dynamic Island & Lock Screen Overlay */}
+        <DeskLivePhoneScreen deskWidth={deskSize.w} deskHeight={deskSize.h} />
+
+        {/* Clean Interactive Hotspots with Ambient Glow & Pure Name Typography */}
+        {DESK_HOTSPOTS.map((hotspot) => {
+          const isHovered = hoveredId === hotspot.id && !selectedPanel;
+          const isClicked = clickedHotspotId === hotspot.id;
 
           return (
-            <div
-              key={obj.id}
-              onClick={() => handleSelectObject(obj.id)}
-              onMouseEnter={() => !selectedId && setHoveredId(obj.id)}
-              onMouseLeave={() => setHoveredId((current) => (current === obj.id ? null : current))}
+            <motion.div
+              key={hotspot.id}
+              id={`hotspot-${hotspot.id}`}
+              role="button"
+              tabIndex={0}
+              aria-label={hotspot.name}
+              whileTap={{ scale: 0.96 }}
+              onClick={() => handleHotspotClick(hotspot)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  handleHotspotClick(hotspot);
+                }
+              }}
+              onMouseEnter={() => !selectedPanel && setHoveredId(hotspot.id)}
+              onMouseLeave={() => setHoveredId((curr) => (curr === hotspot.id ? null : curr))}
               style={{
                 position: 'absolute',
-                left: `${obj.left}%`,
-                top: `${obj.top}%`,
-                width: `${obj.width}%`,
-                height: `${obj.height}%`,
-                zIndex: isSelected ? 35 : isHovered ? 25 : 10,
+                left: `${hotspot.left}%`,
+                top: `${hotspot.top}%`,
+                width: `${hotspot.width}%`,
+                height: `${hotspot.height}%`,
+                zIndex: isHovered ? 45 : 30,
+                cursor: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpolygon points='12,4 20,12 12,20 4,12' fill='none' stroke='%23000000' stroke-width='3'/%3E%3Cpolygon points='12,4 20,12 12,20 4,12' fill='none' stroke='%23ffffff' stroke-width='1.5'/%3E%3Ccircle cx='12' cy='12' r='2' fill='%23ffffff'/%3E%3C/svg%3E") 12 12, pointer`,
               }}
-              className="cursor-pointer group select-none"
+              className="group select-none flex items-center justify-center outline-none pointer-events-auto"
             >
-              {/* Organic Soft Spotlight Glow behind the Object (No hard rectangular boxes) */}
-              <motion.div
-                initial={false}
-                animate={{
-                  opacity: isSelected ? 0.7 : isHovered ? 0.45 : 0,
-                  scale: isSelected ? 1.08 : isHovered ? 1.04 : 0.96,
-                }}
-                transition={{ duration: 0.25, ease: 'easeOut' }}
-                className="absolute inset-[-10%] pointer-events-none rounded-full"
+              {/* Resting State: Minimalist 6px Precision Diamond Marker */}
+              <div
+                className={`absolute pointer-events-none transition-all duration-200 ease-out ${
+                  isHovered ? 'opacity-0 scale-150' : 'opacity-80 group-hover:opacity-100 scale-100'
+                }`}
                 style={{
-                  background:
-                    'radial-gradient(ellipse at center, rgba(255, 255, 255, 0.12) 0%, transparent 70%)',
-                  filter: 'blur(16px)',
+                  left: `${hotspot.dotPos.left}%`,
+                  top: `${hotspot.dotPos.top}%`,
+                  transform: 'translate(-50%, -50%)',
                 }}
-              />
+              >
+                <div className="relative flex items-center justify-center">
+                  <span className="w-2 h-2 rotate-45 border border-white/80 bg-black/50 shadow-[0_0_8px_rgba(0,0,0,0.9)]" />
+                </div>
+              </div>
 
-              {/* Minimalist Editorial Floating Label (No AI boxes/pill borders) */}
+              {/* Hover Effect 1: Soft Optical Spotlight Centered on Object */}
               <AnimatePresence>
-                {isHovered && !selectedId && (
+                {isHovered && (
+                  <motion.div
+                    initial={{ opacity: 0, scale: 0.85 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.85 }}
+                    transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                    className="absolute pointer-events-none -translate-x-1/2 -translate-y-1/2 rounded-full"
+                    style={{
+                      left: `${hotspot.dotPos.left}%`,
+                      top: `${hotspot.dotPos.top}%`,
+                      width: 'min(125%, 300px)',
+                      height: 'min(125%, 300px)',
+                      background:
+                        'radial-gradient(circle at center, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.03) 45%, transparent 72%)',
+                      filter: 'blur(6px)',
+                    }}
+                  />
+                )}
+              </AnimatePresence>
+
+              {/* Click Effect: Expanding Clean White Shockwave Pulse Ring */}
+              {isClicked && (
+                <motion.span
+                  initial={{ scale: 0.85, opacity: 1 }}
+                  animate={{ scale: 2.2, opacity: 0 }}
+                  transition={{ duration: 0.32, ease: 'easeOut' }}
+                  className="absolute inset-0 rounded-2xl border-2 border-white pointer-events-none shadow-[0_0_30px_rgba(255,255,255,0.9)]"
+                />
+              )}
+
+              {/* Hover Effect 2: Compact Boxless Object Name Typography */}
+              <AnimatePresence>
+                {isHovered && !selectedPanel && (
                   <motion.div
                     initial={{
                       opacity: 0,
-                      y: obj.tooltipPosition === 'bottom' ? -4 : 4,
+                      y: hotspot.tooltipSide === 'bottom' ? -6 : 6,
+                      scale: 0.96,
                     }}
-                    animate={{ opacity: 1, y: 0 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{
                       opacity: 0,
-                      y: obj.tooltipPosition === 'bottom' ? -2 : 2,
+                      y: hotspot.tooltipSide === 'bottom' ? -4 : 4,
+                      scale: 0.96,
                     }}
-                    transition={{
-                      duration: 0.2,
-                      ease: 'easeOut',
-                    }}
-                    className={`absolute left-1/2 -translate-x-1/2 z-40 pointer-events-none flex flex-col items-center select-none ${
-                      obj.tooltipPosition === 'bottom'
-                        ? 'top-full mt-3'
-                        : 'bottom-full mb-3'
+                    transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+                    className={`absolute z-50 pointer-events-none select-none whitespace-nowrap ${
+                      hotspot.left + hotspot.width > 85
+                        ? 'right-20 sm:right-24'
+                        : 'left-1/2 -translate-x-1/2'
+                    } ${
+                      hotspot.tooltipSide === 'center'
+                        ? 'top-1/2 -translate-y-1/2'
+                        : hotspot.tooltipSide === 'bottom'
+                        ? 'top-[calc(100%+10px)]'
+                        : 'bottom-[calc(100%+10px)]'
                     }`}
                   >
-                    <span className="font-mono text-[11px] uppercase tracking-[0.25em] text-white/90 whitespace-nowrap drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)]">
-                      {obj.label}
+                    <span
+                      className="block font-sans text-xs sm:text-sm font-semibold uppercase tracking-[0.2em] text-white"
+                      style={{
+                        textShadow: '0 2px 14px rgba(0, 0, 0, 0.98), 0 1px 3px rgba(0, 0, 0, 0.95)',
+                      }}
+                    >
+                      {hotspot.name}
                     </span>
-                    <span className="w-5 h-px bg-white/40 mt-1" />
                   </motion.div>
                 )}
               </AnimatePresence>
-            </div>
+            </motion.div>
           );
         })}
       </motion.div>
 
-      {/* Backdrop overlay when a panel is open: clicking resets camera and closes panel */}
+      {/* Backdrop overlay when a panel is open */}
       <AnimatePresence>
-        {selectedId && (
+        {selectedPanel && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={handleClosePanel}
-            className="fixed inset-0 z-45 bg-black/70 cursor-pointer"
+            className={`fixed inset-0 z-[45] cursor-pointer ${
+              selectedPanel === 'ambient-sound' ? 'bg-black/90' : 'bg-[#0a0a0a]'
+            }`}
           />
         )}
       </AnimatePresence>
 
-      {/* Floating Panel UI (All Centered, Solid Minimalist / Borderless for Laptop) */}
+      {/* Floating Panel View Modals */}
       <AnimatePresence>
-        {selectedId && selectedObject && (
+        {selectedPanel && (
           <motion.div
-            initial={
-              typeof window !== 'undefined' && window.innerWidth < 768
-                ? { y: '100%', opacity: 0 }
-                : { opacity: 0, scale: 0.96, y: 12 }
-            }
-            animate={
-              typeof window !== 'undefined' && window.innerWidth < 768
-                ? { y: 0, opacity: 1 }
-                : { opacity: 1, scale: 1, y: 0 }
-            }
-            exit={
-              typeof window !== 'undefined' && window.innerWidth < 768
-                ? { y: '100%', opacity: 0 }
-                : { opacity: 0, scale: 0.96, y: 12 }
-            }
+            initial={{ opacity: 0, scale: 0.97 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.98, transition: { duration: 0.16, ease: 'easeOut' } }}
             transition={{
               type: 'spring',
               stiffness: 350,
@@ -395,33 +530,29 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
             }}
             onClick={(e) => e.stopPropagation()}
             className={`fixed z-50 overflow-hidden flex flex-col ${
-              selectedObject.id === 'laptop' ||
-              selectedObject.id === 'rubiks-cube' ||
-              selectedObject.id === 'keyboard' ||
-              selectedObject.id === 'notebook' ||
-              selectedObject.id === 'books' ||
-              selectedObject.id === 'book'
-                ? 'inset-0 w-full h-full bg-transparent border-0 shadow-none p-0 overflow-hidden'
-                : selectedObject.id === 'headphones'
-                ? 'max-md:inset-0 max-md:w-full max-md:h-full md:left-1/2 md:-translate-x-1/2 md:top-1/2 md:-translate-y-1/2 md:w-[90vw] md:max-w-[760px] md:h-[75vh] md:max-h-[580px] bg-transparent border-0 shadow-none p-0'
-                : 'max-md:bottom-0 max-md:inset-x-0 max-md:w-full max-md:max-h-[88vh] max-md:rounded-t-2xl max-md:p-5 md:left-1/2 md:-translate-x-1/2 md:top-1/2 md:-translate-y-1/2 md:w-[90vw] md:max-w-[620px] md:max-h-[82vh] md:rounded-2xl md:p-6 bg-[#09090b] border border-[#27272a] shadow-2xl'
+              selectedPanel === 'ambient-sound'
+                ? 'inset-0 w-full h-full bg-black/90 border-0 shadow-none p-0 flex items-center justify-center'
+                : 'inset-0 w-full h-full bg-[#0a0a0a] border-0 shadow-none p-0 overflow-hidden'
             }`}
           >
-            {/* Scrollable Panel Body */}
-            <div
-              className={`flex-1 ${
-                selectedObject.id === 'laptop' ||
-                selectedObject.id === 'headphones' ||
-                selectedObject.id === 'rubiks-cube' ||
-                selectedObject.id === 'keyboard' ||
-                selectedObject.id === 'notebook' ||
-                selectedObject.id === 'books' ||
-                selectedObject.id === 'book'
-                  ? 'h-full overflow-hidden'
-                  : 'overflow-y-auto pr-1'
-              }`}
-            >
-              {renderActivePanel()}
+            {/* Active Panel Content */}
+            <div className="flex-1 h-full w-full overflow-hidden flex items-center justify-center">
+              {/* Studio Display -> Projects */}
+              {selectedPanel === 'projects' && <ProjectsPanel onClose={handleClosePanel} />}
+              {/* Laptop MacBook Pro -> Blue Character & Chat (AboutPanel) */}
+              {selectedPanel === 'laptop' && <AboutPanel onClose={handleClosePanel} />}
+              {/* Spiral Notebook -> Minimalist Developer Typing Challenge & Contact */}
+              {selectedPanel === 'notebook' && <NotebookTypingPanel onClose={handleClosePanel} />}
+              {/* Headphones -> Ambient Sound Slider Wheel (Just the slider with music labels) */}
+              {selectedPanel === 'ambient-sound' && <AmbientSoundPanel onClose={handleClosePanel} />}
+              {/* Keyboard -> Basketball Tech Stack */}
+              {selectedPanel === 'basketball' && <TechStackPanel onClose={handleClosePanel} />}
+              {/* Rubik's Cube -> 3D Speedcube Puzzle Game */}
+              {selectedPanel === 'rubiks-cube' && <RubiksCubeModal onClose={handleClosePanel} />}
+              {/* Smartphone -> Contact & Socials */}
+              {selectedPanel === 'smartphone' && <ContactPanel onClose={handleClosePanel} />}
+              {/* Desk Globe -> Journey Timeline */}
+              {selectedPanel === 'globe' && <JourneyPanel onClose={handleClosePanel} />}
             </div>
           </motion.div>
         )}
@@ -429,3 +560,5 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
     </div>
   );
 };
+
+export default DeskWorkspace;

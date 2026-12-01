@@ -1,224 +1,293 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import {
-  Download,
-  FileText,
-  Mail,
-  Code2,
-  Cpu,
-  ShieldCheck,
-  MapPin,
-  GraduationCap
-} from 'lucide-react';
-import { GithubIcon } from '../icons/GithubIcon';
-import { LinkedinIcon } from '../icons/LinkedinIcon';
-import { InstagramIcon } from '../icons/InstagramIcon';
-import Lanyard from '../Lanyard';
+import React, { useEffect, useRef, useState } from 'react';
+import { Send } from 'lucide-react';
 
 interface AboutPanelProps {
   onClose?: () => void;
 }
 
+interface ChatMessage {
+  id: string;
+  sender: 'user' | 'bot';
+  text: string;
+  timestamp: string;
+}
+
 export const AboutPanel: React.FC<AboutPanelProps> = () => {
-  const [isMobile, setIsMobile] = useState(false);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const prevXRef = useRef<number | null>(null);
+  const targetTimeRef = useRef<number>(0);
+  const isSeekingRef = useRef<boolean>(false);
+
+  // Chatbot state
+  const [messages, setMessages] = useState<ChatMessage[]>([
+    {
+      id: 'welcome',
+      sender: 'bot',
+      text: 'Hey. Ask me about what I have built, what tools I use, or how to reach me.',
+      timestamp: 'Just now',
+    },
+  ]);
+  const [input, setInput] = useState('');
+  const [isTyping, setIsTyping] = useState(false);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  const scrollToBottom = () => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  };
 
   useEffect(() => {
-    const checkMobile = () => {
-      setIsMobile(window.innerWidth < 768);
+    scrollToBottom();
+  }, [messages, isTyping]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    // SENSITIVITY per specification: 0.8
+    const SENSITIVITY = 0.8;
+
+    const handleMouseMove = (e: MouseEvent) => {
+      const v = videoRef.current;
+      if (!v || !v.duration || isNaN(v.duration)) return;
+
+      if (prevXRef.current === null) {
+        prevXRef.current = e.clientX;
+        return;
+      }
+
+      const delta = e.clientX - prevXRef.current;
+      prevXRef.current = e.clientX;
+
+      // Convert delta to time offset based on window.innerWidth * SENSITIVITY * duration
+      const timeOffset = (delta / window.innerWidth) * SENSITIVITY * v.duration;
+      let nextTime = targetTimeRef.current + timeOffset;
+      nextTime = Math.max(0, Math.min(v.duration, nextTime));
+      targetTimeRef.current = nextTime;
+
+      // Seek if not currently waiting on a seek response
+      if (!isSeekingRef.current) {
+        isSeekingRef.current = true;
+        v.currentTime = nextTime;
+      }
     };
-    checkMobile();
-    window.addEventListener('resize', checkMobile);
-    return () => window.removeEventListener('resize', checkMobile);
+
+    const handleMouseEnter = (e: MouseEvent) => {
+      prevXRef.current = e.clientX;
+    };
+
+    const handleMouseLeave = () => {
+      prevXRef.current = null;
+    };
+
+    // Mobile / touch support
+    const handleTouchMove = (e: TouchEvent) => {
+      const v = videoRef.current;
+      if (!v || !v.duration || isNaN(v.duration) || e.touches.length === 0) return;
+
+      const clientX = e.touches[0].clientX;
+      if (prevXRef.current === null) {
+        prevXRef.current = clientX;
+        return;
+      }
+
+      const delta = clientX - prevXRef.current;
+      prevXRef.current = clientX;
+
+      const timeOffset = (delta / window.innerWidth) * SENSITIVITY * v.duration;
+      let nextTime = targetTimeRef.current + timeOffset;
+      nextTime = Math.max(0, Math.min(v.duration, nextTime));
+      targetTimeRef.current = nextTime;
+
+      if (!isSeekingRef.current) {
+        isSeekingRef.current = true;
+        v.currentTime = nextTime;
+      }
+    };
+
+    const handleTouchEnd = () => {
+      prevXRef.current = null;
+    };
+
+    window.addEventListener('mousemove', handleMouseMove, { passive: true });
+    window.addEventListener('mouseenter', handleMouseEnter);
+    window.addEventListener('mouseleave', handleMouseLeave);
+    window.addEventListener('touchmove', handleTouchMove, { passive: true });
+    window.addEventListener('touchend', handleTouchEnd);
+
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseenter', handleMouseEnter);
+      window.removeEventListener('mouseleave', handleMouseLeave);
+      window.removeEventListener('touchmove', handleTouchMove);
+      window.removeEventListener('touchend', handleTouchEnd);
+    };
   }, []);
 
+  const handleSeeked = () => {
+    const video = videoRef.current;
+    if (!video || !video.duration) {
+      isSeekingRef.current = false;
+      return;
+    }
+
+    // Queue next seek if targetTime moved during previous seek to avoid seek-flooding
+    if (Math.abs(video.currentTime - targetTimeRef.current) > 0.02) {
+      video.currentTime = targetTimeRef.current;
+    } else {
+      isSeekingRef.current = false;
+    }
+  };
+
+  const handleLoadedMetadata = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    // Prime initial frame
+    video.currentTime = 0.05;
+    targetTimeRef.current = 0.05;
+  };
+
+  // Chat response generator
+  const getBotResponse = (query: string): string => {
+    const q = query.toLowerCase();
+
+    if (q.includes('project') || q.includes('work') || q.includes('built') || q.includes('portfolio')) {
+      return 'I have built DevDebug AI for resume checks, GravitasAI at the CIT Coimbatore hackathon, DilSeTadka with Spring Boot and MySQL, Sorted to visualize algorithms, and CubeSnap for solving a Rubik cube.';
+    }
+
+    if (q.includes('skill') || q.includes('stack') || q.includes('tech') || q.includes('language')) {
+      return 'Most of my work uses TypeScript, React, Next.js, Node.js, Spring Boot, Java, Python, PostgreSQL, and the Gemini API.';
+    }
+
+    if (q.includes('contact') || q.includes('email') || q.includes('hire') || q.includes('reach') || q.includes('social')) {
+      return 'You can email me at bhavyapandey446@gmail.com, check github.com/PseudoBhavya, or message me on linkedin.com/in/bhavyapandey.';
+    }
+
+    if (q.includes('about') || q.includes('who') || q.includes('bhavya') || q.includes('education') || q.includes('college')) {
+      return 'I am Bhavya Pandey, a final-year BCA student at Christ University in Pune Lavasa. I build web apps and AI tools.';
+    }
+
+    if (q.includes('hi') || q.includes('hello') || q.includes('hey')) {
+      return 'Hey there. What would you like to know about my work?';
+    }
+
+    return 'You can ask about my projects, the stack I use, my college background, or my email.';
+  };
+
+  const handleSendMessage = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const trimmed = input.trim();
+    if (!trimmed) return;
+
+    const userMsg: ChatMessage = {
+      id: Date.now().toString(),
+      sender: 'user',
+      text: trimmed,
+      timestamp: 'Now',
+    };
+
+    setMessages((prev) => [...prev, userMsg]);
+    setInput('');
+    setIsTyping(true);
+
+    setTimeout(() => {
+      const botReply = getBotResponse(trimmed);
+      const botMsg: ChatMessage = {
+        id: (Date.now() + 1).toString(),
+        sender: 'bot',
+        text: botReply,
+        timestamp: 'Now',
+      };
+      setMessages((prev) => [...prev, botMsg]);
+      setIsTyping(false);
+    }, 600);
+  };
+
   return (
-    <div className="relative w-full h-full min-h-screen bg-[#090a0d] text-zinc-100 overflow-x-hidden overflow-y-auto select-none">
-      {/* ============================================================== */}
-      {/* 3D LANYARD CANVAS: FULL-SCREEN (DRAGGABLE ANYWHERE ACROSS UI)   */}
-      {/* ============================================================== */}
-      <div className="absolute inset-0 w-full h-full z-10 pointer-events-auto">
-        <Lanyard
-          frontImage="/card-front.png"
-          backImage="/card-back.png"
-          strapImage="/band.png"
-          imageFit="cover"
-          cardColor="#ffffff"
-          orientation="portrait"
-          finish="glossy"
-          cornerRadius={0.3}
-          size={isMobile ? 0.6 : 0.62}
-          anchor={isMobile ? 'center' : 'left'}
-          strapLength={isMobile ? 0.38 : 0.46}
-          strapColor="#111111"
-          strapWidth={0.65}
-          metal="silver"
-          gravity={1}
-          damping={0.5}
-          elasticity={0.5}
-          breeze={0.2}
-          interactive={true}
-          intro={false}
+    <div className="relative w-full h-full min-h-screen overflow-hidden select-none bg-[#0a0a0a] font-sans">
+      {/* Mouse-Scrub Controlled Character Video Aligned to the Right */}
+      <div className="fixed inset-0 overflow-hidden pointer-events-none z-0 flex items-center justify-end">
+        <video
+          ref={videoRef}
+          src="/videos/blue-character.mp4"
+          muted
+          playsInline
+          preload="auto"
+          onSeeked={handleSeeked}
+          onLoadedMetadata={handleLoadedMetadata}
+          className="w-full h-full object-cover pointer-events-none select-none opacity-85"
+          style={{
+            transform: 'translateX(24vw)',
+            maskImage: 'linear-gradient(to right, transparent 0%, black 22%)',
+            WebkitMaskImage: 'linear-gradient(to right, transparent 0%, black 22%)',
+          }}
         />
       </div>
 
-      {/* ============================================================== */}
-      {/* CONTENT LAYER: CLEAR OF TOP ESC BUTTON (pt-24), BALANCED GRID   */}
-      {/* ============================================================== */}
-      <div className="relative z-20 w-full min-h-screen max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 sm:pt-28 pb-10 flex items-center justify-between pointer-events-none">
-        <div className="w-full grid grid-cols-1 md:grid-cols-2 gap-8 lg:gap-14 items-center">
-          {/* Left Column Spacer: Allows Lanyard to hang and swing freely */}
-          <div className="h-[360px] md:h-full pointer-events-none" />
-
-          {/* Right Column: Soft Tone Themed Card */}
-          <div className="pointer-events-auto w-full max-w-md lg:max-w-lg mx-auto md:ml-auto bg-[#131418] border border-[#23242c] rounded-2xl p-6 sm:p-7 shadow-2xl space-y-4">
-            {/* Header */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-zinc-100">
-                  Bhavya Pandey
-                </h2>
-                <span className="text-xs font-medium text-emerald-400 px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20">
-                  Available
-                </span>
-              </div>
-              <p className="text-xs sm:text-sm font-medium text-amber-400">
-                Full Stack Developer • React.js, Next.js & AI Systems
-              </p>
-              <div className="flex flex-wrap items-center gap-x-2.5 text-xs text-zinc-400 pt-0.5">
-                <span className="flex items-center gap-1.5">
-                  <GraduationCap className="w-3.5 h-3.5 text-zinc-500" />
-                  BCA 3rd Year (2023–2026)
-                </span>
-                <span>•</span>
-                <span className="flex items-center gap-1.5">
-                  <MapPin className="w-3.5 h-3.5 text-zinc-500" />
-                  Pune, Maharashtra
-                </span>
-              </div>
-            </div>
-
-            {/* Narrative Bio */}
-            <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed bg-[#171920] p-3.5 rounded-xl border border-[#22242e]">
-              I build and ship full-stack web applications with complete end-to-end ownership. My focus centers on responsive React and Next.js interfaces, scalable REST API engines, and Gemini AI multi-agent workflows. Outside web stacks, I actively research computer vision operations and core security principles.
-            </p>
-
-            {/* Clean Feature Highlights */}
-            <div className="grid grid-cols-3 gap-2 text-center">
-              <div className="p-2.5 rounded-xl bg-[#171920] border border-[#22242e] flex flex-col items-center gap-1">
-                <Code2 className="w-4 h-4 text-amber-400" />
-                <span className="text-[11px] font-medium text-zinc-200">Full Stack</span>
-              </div>
-              <div className="p-2.5 rounded-xl bg-[#171920] border border-[#22242e] flex flex-col items-center gap-1">
-                <Cpu className="w-4 h-4 text-amber-400" />
-                <span className="text-[11px] font-medium text-zinc-200">AI Systems</span>
-              </div>
-              <div className="p-2.5 rounded-xl bg-[#171920] border border-[#22242e] flex flex-col items-center gap-1">
-                <ShieldCheck className="w-4 h-4 text-amber-400" />
-                <span className="text-[11px] font-medium text-zinc-200">Security</span>
-              </div>
-            </div>
-
-            {/* Resume Options: Updated & Summarized */}
-            <div className="space-y-2 pt-2 border-t border-[#1e2029]">
-              <span className="text-xs font-semibold text-zinc-300 uppercase tracking-wider block">
-                Resume
-              </span>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                {/* Option 1: Updated Resume */}
-                <a
-                  href="/Bhavya_Pandey_Resume_Detailed.pdf"
-                  download="Bhavya_Pandey_Resume_Updated.pdf"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="group flex flex-col justify-between p-3 rounded-xl bg-[#171920] hover:bg-[#1f222c] border border-[#22242e] hover:border-amber-400/50 transition-all duration-200 cursor-pointer shadow-sm hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98]"
-                >
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-xs font-bold text-zinc-100 group-hover:text-amber-400 transition-colors">
-                        Updated
-                      </span>
-                      <span className="text-[10px] text-zinc-500 font-mono">2-Page</span>
-                    </div>
-                    <p className="text-[10px] text-zinc-400 leading-tight">
-                      Full technical dossier with capstones & CV coursework.
-                    </p>
-                  </div>
-                  <div className="mt-2 pt-1.5 border-t border-[#22242e] flex items-center justify-between text-xs font-medium text-zinc-300 group-hover:text-white">
-                    <span>Download</span>
-                    <Download className="w-3.5 h-3.5 text-amber-400 transition-transform duration-200 group-hover:translate-y-0.5" />
-                  </div>
-                </a>
-
-                {/* Option 2: Summarized Resume */}
-                <a
-                  href="/Bhavya_Pandey_Resume.pdf"
-                  download="Bhavya_Pandey_Resume_Summarized.pdf"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="group flex flex-col justify-between p-3 rounded-xl bg-[#171920] hover:bg-[#1f222c] border border-[#22242e] hover:border-amber-400/50 transition-all duration-200 cursor-pointer shadow-sm hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98]"
-                >
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-xs font-bold text-zinc-100 group-hover:text-amber-400 transition-colors">
-                        Summarized
-                      </span>
-                      <span className="text-[10px] text-zinc-500 font-mono">1-Page</span>
-                    </div>
-                    <p className="text-[10px] text-zinc-400 leading-tight">
-                      Recruiter format with core stack & production SaaS highlights.
-                    </p>
-                  </div>
-                  <div className="mt-2 pt-1.5 border-t border-[#22242e] flex items-center justify-between text-xs font-medium text-zinc-300 group-hover:text-white">
-                    <span>Download</span>
-                    <FileText className="w-3.5 h-3.5 text-amber-400 transition-transform duration-200 group-hover:translate-y-0.5" />
-                  </div>
-                </a>
-              </div>
-            </div>
-
-            {/* Social Icons Row (GitHub, Email, LinkedIn, Instagram) */}
-            <div className="pt-2 border-t border-[#1e2029] flex items-center gap-2.5">
-              <a
-                href="https://github.com/PseudoBhavya"
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="GitHub Profile"
-                className="w-9 h-9 rounded-xl bg-[#171920] hover:bg-[#222530] border border-[#22242e] hover:border-zinc-500 text-zinc-400 hover:text-white flex items-center justify-center transition-all duration-200 hover:scale-110 active:scale-95 shadow-sm"
-              >
-                <GithubIcon className="w-4 h-4" />
-              </a>
-
-              <a
-                href="mailto:bhavyapandey446@gmail.com"
-                aria-label="Send Email"
-                className="w-9 h-9 rounded-xl bg-[#171920] hover:bg-[#222530] border border-[#22242e] hover:border-zinc-500 text-zinc-400 hover:text-white flex items-center justify-center transition-all duration-200 hover:scale-110 active:scale-95 shadow-sm"
-              >
-                <Mail className="w-4 h-4" />
-              </a>
-
-              <a
-                href="https://linkedin.com/in/bhavyapandey"
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="LinkedIn Profile"
-                className="w-9 h-9 rounded-xl bg-[#171920] hover:bg-[#222530] border border-[#22242e] hover:border-zinc-500 text-zinc-400 hover:text-white flex items-center justify-center transition-all duration-200 hover:scale-110 active:scale-95 shadow-sm"
-              >
-                <LinkedinIcon className="w-4 h-4" />
-              </a>
-
-              <a
-                href="https://instagram.com/bhavya.pandey"
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Instagram Profile"
-                className="w-9 h-9 rounded-xl bg-[#171920] hover:bg-[#222530] border border-[#22242e] hover:border-zinc-500 text-zinc-400 hover:text-white flex items-center justify-center transition-all duration-200 hover:scale-110 active:scale-95 shadow-sm"
-              >
-                <InstagramIcon className="w-4 h-4" />
-              </a>
-            </div>
+      {/* Left side: Plain Editorial Q&A directly on background (no bordered card boxes or blue dots) */}
+      <div className="relative z-10 w-full h-full flex items-center justify-start pointer-events-auto p-6 sm:p-10 md:p-14 lg:p-16">
+        <div className="w-full max-w-[420px] sm:max-w-[440px] h-[520px] max-h-[78vh] flex flex-col">
+          {/* Header */}
+          <div className="pb-4 border-b border-zinc-800">
+            <h2
+              className="text-xl font-bold tracking-tight text-white"
+              style={{ fontFamily: 'var(--font-display-typing), sans-serif' }}
+            >
+              Ask me anything
+            </h2>
           </div>
+
+          {/* Messages Feed separated by whitespace and thin divider lines */}
+          <div className="flex-1 py-4 overflow-y-auto space-y-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {messages.map((msg) => (
+              <div
+                key={msg.id}
+                className={`flex flex-col ${msg.sender === 'user' ? 'items-end' : 'items-start'}`}
+              >
+                <div
+                  className={`max-w-[88%] text-[14px] leading-relaxed ${
+                    msg.sender === 'user'
+                      ? 'text-[#f2a33a] font-medium text-right'
+                      : 'text-zinc-200 border-l border-zinc-800 pl-3.5'
+                  }`}
+                >
+                  {msg.text}
+                </div>
+              </div>
+            ))}
+
+            {isTyping && (
+              <div className="border-l border-zinc-800 pl-3.5 text-xs font-mono text-zinc-500">
+                Typing...
+              </div>
+            )}
+            <div ref={messagesEndRef} />
+          </div>
+
+          {/* Input Bar */}
+          <form
+            onSubmit={handleSendMessage}
+            className="pt-3 border-t border-zinc-800 flex items-center gap-3"
+          >
+            <input
+              type="text"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="Ask a question..."
+              className="flex-1 bg-transparent py-2 text-[14px] text-white placeholder:text-zinc-500 focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={!input.trim()}
+              className={`p-2 transition-colors duration-150 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer ${
+                input.trim() ? 'text-[#f2a33a] hover:text-white' : 'text-zinc-500'
+              }`}
+              aria-label="Send message"
+            >
+              <Send className="w-4 h-4" />
+            </button>
+          </form>
         </div>
       </div>
     </div>

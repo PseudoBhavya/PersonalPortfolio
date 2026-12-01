@@ -8,6 +8,7 @@ import { AudioProvider } from '@/context/AudioContext';
 import { GlobalAudioIndicator } from '@/components/GlobalAudioIndicator';
 
 export default function Home() {
+  // Default to the landing screen with the new interactive sky/stars video & Galactrex pull cord
   const [view, setView] = useState<'hero' | 'workspace'>('hero');
 
   React.useEffect(() => {
@@ -17,10 +18,15 @@ export default function Home() {
         search.includes('view=workspace') ||
         search.includes('panel=') ||
         window.location.hash === '#workspace' ||
+        window.location.hash === '#desk' ||
         window.location.hash === '#laptop'
       ) {
         setView('workspace');
-      } else if (window.location.hash === '#hero') {
+      } else if (
+        search.includes('view=hero') ||
+        window.location.hash === '#hero' ||
+        window.location.hash === '#intro'
+      ) {
         setView('hero');
       }
     };
@@ -35,8 +41,8 @@ export default function Home() {
 
   return (
     <AudioProvider>
-      <main className="relative h-screen w-screen overflow-hidden bg-black text-white selection:bg-white selection:text-black">
-        <AnimatePresence initial={false}>
+      <main className="relative h-screen w-screen overflow-hidden bg-[#0a0a0a] text-white selection:bg-white selection:text-black">
+        <AnimatePresence mode="wait" initial={false}>
           {view === 'hero' ? (
             <motion.div
               key="hero"
@@ -47,7 +53,6 @@ export default function Home() {
               className="absolute inset-0 h-screen w-screen overflow-hidden bg-black"
             >
               <HeroSection
-                veilImageSrc="/veil-image.jpg"
                 onEnterWorkspace={() => setView('workspace')}
               />
             </motion.div>
@@ -58,14 +63,14 @@ export default function Home() {
               animate={{ opacity: 1, scale: 1.0 }}
               exit={{ opacity: 0, scale: 1.04 }}
               transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
-              className="absolute inset-0 h-screen w-screen overflow-hidden bg-black"
+              className="absolute inset-0 h-screen w-screen overflow-hidden bg-[#0a0a0a]"
             >
               <DeskWorkspace onBack={() => setView('hero')} />
             </motion.div>
           )}
         </AnimatePresence>
 
-        {/* Global Floating Audio Indicator & Play/Pause (Persistent throughout website) */}
+        {/* Global Floating Audio Indicator & Play/Pause */}
         <GlobalAudioIndicator />
       </main>
     </AudioProvider>

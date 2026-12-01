@@ -44,8 +44,8 @@ const AudioContext = createContext<AudioContextValue | null>(null);
 export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
-  const [currentGenre, setCurrentGenre] = useState<string>('Techno');
-  const [selectedIndex, setSelectedIndex] = useState<number>(2);
+  const [currentGenre, setCurrentGenre] = useState<string>('House');
+  const [selectedIndex, setSelectedIndex] = useState<number>(1);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [hasStarted, setHasStarted] = useState<boolean>(false);
 

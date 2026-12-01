@@ -1,108 +1,47 @@
 @import "tailwindcss";
 
 :root {
-  --background: #000000;
-  --foreground: #ffffff;
+  --background: #0a0a0a;
+  --foreground: #f4f4f5;
   --muted: #a1a1aa;
-  --card-bg: #0e1015;
-  --card-border: #1f222a;
-  --panel-bg: #09090b;
-  --panel-border: #27272a;
-  --accent-emerald: #10b981;
-  --accent-amber: #f2a33a;
+  --surface: #121215;
+  --border-hairline: #27272a;
+  --accent: #f2a33a;
+  --font-display: var(--font-plus-jakarta), var(--font-geist-sans), sans-serif;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-muted: var(--muted);
+  --color-accent: var(--accent);
   --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-mono: var(--font-jetbrains-mono), var(--font-geist-mono);
+  --font-display: var(--font-display);
 }
 
 html {
-  background-color: #000000;
-  color: #ffffff;
+  background-color: #0a0a0a;
+  color: #f4f4f5;
   overflow: hidden;
   height: 100%;
   width: 100%;
 }
 
 body {
-  background-color: #000000;
-  color: #ffffff;
+  background-color: #0a0a0a;
+  color: #f4f4f5;
   font-family: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   overflow: hidden;
   height: 100%;
   width: 100%;
   margin: 0;
   padding: 0;
-  selection-background-color: #ffffff;
-  selection-color: #000000;
 }
 
 ::selection {
-  background: #ffffff;
+  background: #f2a33a;
   color: #000000;
-}
-
-/* Solid Matte Obsidian & Tactile Hardware UI (Zero glassmorphism / Zero backdrop blur) */
-.glass-surface,
-.liquid-glass-panel,
-.hardware-panel {
-  background: #09090b;
-  border: 1px solid #27272a;
-  box-shadow: 0 24px 50px -12px rgba(0, 0, 0, 0.95);
-  border-radius: 16px;
-}
-
-.liquid-glass-card,
-.hardware-card {
-  background: #0e1015;
-  border: 1px solid #1f222a;
-  border-radius: 12px;
-  transition: all 0.15s ease;
-}
-
-.liquid-glass-card:hover,
-.hardware-card:hover {
-  background: #13161f;
-  border-color: #2e3340;
-}
-
-.liquid-glass-pill,
-.hardware-pill {
-  background: #14161e;
-  border: 1px solid #272a36;
-  border-radius: 9999px;
-  transition: all 0.15s ease;
-}
-
-.liquid-glass-pill:hover,
-.hardware-pill:hover {
-  background: #1b1e2a;
-  border-color: #3b3f4e;
-}
-
-.glass-surface-hover {
-  transition: all 0.15s ease;
-}
-
-.glass-surface-hover:hover {
-  background: #14161f;
-  border-color: #2e3340;
-  transform: translateY(-1px);
-}
-
-/* 1-bit grid / dot pattern background accent */
-.bg-grid-pattern {
-  background-image: radial-gradient(rgba(255, 255, 255, 0.12) 1px, transparent 1px);
-  background-size: 24px 24px;
-}
-
-.bg-dot-pattern {
-  background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
-  background-size: 16px 16px;
 }
 
 /* Custom minimalist scrollbar */
@@ -111,7 +50,7 @@ body {
 }
 
 ::-webkit-scrollbar-track {
-  background: #000000;
+  background: #0a0a0a;
 }
 
 ::-webkit-scrollbar-thumb {
