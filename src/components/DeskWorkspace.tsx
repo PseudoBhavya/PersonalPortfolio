@@ -1,20 +1,12 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
-import Image from 'next/image';
-import { motion, AnimatePresence, useMotionValue, useSpring, useReducedMotion } from 'framer-motion';
-import {
-  ArrowLeft,
-  Monitor,
-  Laptop,
-  Headphones,
-  Keyboard,
-  Boxes,
-  Compass,
-  Sparkles,
-  Gamepad2,
-  BookOpen,
-} from 'lucide-react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { motion, AnimatePresence } from 'framer-motion';
+import { ArrowLeft } from 'lucide-react';
 
 import { ProjectsPanel } from './panels/ProjectsPanel';
 import { TechStackPanel } from './panels/TechStackPanel';
@@ -24,259 +16,96 @@ import { NotebookTypingPanel } from './panels/NotebookTypingPanel';
 import { JourneyPanel } from './panels/JourneyPanel';
 import { AmbientSoundPanel } from './panels/AmbientSoundPanel';
 import { ContactPanel } from './panels/ContactPanel';
-import { DeskLivePhoneScreen } from './contact/DeskLivePhoneScreen';
+import { WalrusLoader } from './ui/WalrusLoader';
+import {
+  ROOM_MODEL_URL,
+  TABLE_MODEL_URL,
+  TABLE_TOP_Y,
+  DESK_3D_OBJECTS,
+  type Desk3DObjectId,
+  type Desk3DObjectSpec,
+} from './desk3d/deskSceneConfig';
+import {
+  createStudioRoomTextures,
+  buildStudioRoomProps,
+  type StudioRoomPropsHandle,
+} from './desk3d/studioRoom';
+import {
+  DeskEntranceController,
+  getOverviewCameraPose,
+  getDeskHeroCameraPose,
+  getObjectEntranceGleam,
+  getMarkerRevealFactor,
+} from './desk3d/deskEntranceAnimation';
 
 interface DeskWorkspaceProps {
   onBack: () => void;
 }
 
-export interface DeskHotspot {
-  id: string;
-  index: string;
-  targetPanelId: string;
-  name: string;
-  category: string;
-  title: string;
-  subtitle: string;
-  description: string;
-  tags: string[];
-  icon: React.ComponentType<{ className?: string }>;
-  left: number; // percentage
-  top: number; // percentage
-  width: number; // percentage
-  height: number; // percentage
-  dotPos: { left: number; top: number }; // percentage inside hotspot
-  tooltipSide?: 'top' | 'bottom' | 'center';
+interface LiveObjectEntry {
+  spec: Desk3DObjectSpec;
+  outerGroup: THREE.Group;
+  innerPivot: THREE.Group;
+  materials: THREE.MeshStandardMaterial[];
+  baseY: number;
+  baseRotY: number;
+  hoverAmount: number;
+  markerAnchorLocalY: number;
 }
 
-export const DESK_HOTSPOTS: DeskHotspot[] = [
-  // 1. Studio Display (Top Monitor) -> ProjectsPanel
-  {
-    id: 'projects',
-    index: '01',
-    targetPanelId: 'projects', // renders ProjectsPanel
-    name: 'Studio Display',
-    category: 'Work',
-    title: 'Projects',
-    subtitle: 'Full-stack apps and AI tools',
-    description: 'Web apps and tools I built using Next.js, React, Gemini API, Spring Boot, and Python.',
-    tags: ['Next.js', 'React', 'Gemini API'],
-    icon: Monitor,
-    left: 24.2,
-    top: 0.0,
-    width: 55.5,
-    height: 13.7,
-    dotPos: { left: 50, top: 60 },
-    tooltipSide: 'bottom',
-  },
-  // 2. MacBook Pro (Laptop) -> Profile & Chat
-  {
-    id: 'profile',
-    index: '02',
-    targetPanelId: 'laptop', // renders AboutPanel
-    name: 'MacBook Pro',
-    category: 'Profile',
-    title: 'Bhavya Pandey',
-    subtitle: 'Interactive chat',
-    description: 'Ask questions about my background, skills, and projects.',
-    tags: ['Bio', 'Chat'],
-    icon: Laptop,
-    left: 0.0,
-    top: 10.5,
-    width: 35.0,
-    height: 64.1,
-    dotPos: { left: 45, top: 48 },
-    tooltipSide: 'center',
-  },
-  // 3. Headphones on Stand -> Ambient Sound Wheel
-  {
-    id: 'headphones',
-    index: '03',
-    targetPanelId: 'ambient-sound', // renders AmbientSoundPanel
-    name: 'Headphones',
-    category: 'Sound',
-    title: 'Music selector',
-    subtitle: 'Pick a background track',
-    description: 'Select Ambient, House, Techno, Jazz, Lo-Fi, or Synthwave audio.',
-    tags: ['Ambient', 'House', 'Lo-Fi'],
-    icon: Headphones,
-    left: 63.3,
-    top: 14.0,
-    width: 13.7,
-    height: 32.6,
-    dotPos: { left: 50, top: 48 },
-    tooltipSide: 'top',
-  },
-  // 4. Mechanical Keyboard -> Tech Stack Basketball Game
-  {
-    id: 'keyboard',
-    index: '04',
-    targetPanelId: 'basketball', // renders TechStackPanel
-    name: 'Keyboard',
-    category: 'Stack',
-    title: 'Tech Stack Basketball',
-    subtitle: 'Physics hoop game',
-    description: 'Drag and shoot the basketball to flip through frontend, backend, database, AI, and cloud stacks.',
-    tags: ['Three.js', 'Cannon.js'],
-    icon: Keyboard,
-    left: 37.5,
-    top: 58.5,
-    width: 29.5,
-    height: 17.5,
-    dotPos: { left: 50, top: 50 },
-    tooltipSide: 'top',
-  },
-  // 5. Rubik's Cube -> 3D Speedcube Solver
-  {
-    id: 'rubiks-cube',
-    index: '05',
-    targetPanelId: 'rubiks-cube', // renders RubiksCubeModal
-    name: "Rubik's Cube",
-    category: 'Puzzle',
-    title: '3D Speedcube',
-    subtitle: 'Interactive cube with Kociemba solver',
-    description: 'Turn layers in 3D, scramble the cube, and run the two-phase solver.',
-    tags: ['Three.js', 'Kociemba'],
-    icon: Boxes,
-    left: 46.5,
-    top: 25.6,
-    width: 6.8,
-    height: 13.8,
-    dotPos: { left: 50, top: 50 },
-    tooltipSide: 'top',
-  },
-  // 6. Desk Globe -> Journey Timeline
-  {
-    id: 'globe',
-    index: '07',
-    targetPanelId: 'globe', // renders JourneyPanel
-    name: 'Desk Globe',
-    category: 'Timeline',
-    title: 'Journey',
-    subtitle: 'Hackathons, campus roles, and athletics',
-    description: 'Key events across my computer science degree, CIT Coimbatore hackathon, esports, and track.',
-    tags: ['CIT Hackathon', 'Class Rep', 'Esports', 'Athletics'],
-    icon: Compass,
-    left: 81.5,
-    top: 6.3,
-    width: 16.0,
-    height: 31.9,
-    dotPos: { left: 50, top: 48 },
-    tooltipSide: 'bottom',
-  },
-  // 8. PS5 Controller -> Tech Stack Game
-  {
-    id: 'controller',
-    index: '08',
-    targetPanelId: 'basketball', // renders TechStackPanel
-    name: 'PS5 Controller',
-    category: 'Stack',
-    title: 'Tech Stack Basketball',
-    subtitle: 'Physics hoop game',
-    description: 'Shoot basketballs into the hoop to flip through my tech stack.',
-    tags: ['Three.js', 'Cannon.js'],
-    icon: Gamepad2,
-    left: 52.7,
-    top: 40.3,
-    width: 12.1,
-    height: 14.0,
-    dotPos: { left: 50, top: 50 },
-    tooltipSide: 'top',
-  },
-  // 9. Spiral Notebook -> Developer Typing Challenge
-  {
-    id: 'notebook',
-    index: '09',
-    targetPanelId: 'notebook', // renders NotebookTypingPanel
-    name: 'Notebook',
-    category: 'Typing',
-    title: 'Typing Test and Contact',
-    subtitle: 'Speed test and quick links',
-    description: 'Type code snippets on a mechanical keyboard sound engine.',
-    tags: ['Typing', 'Contact'],
-    icon: BookOpen,
-    left: 80.9,
-    top: 43.8,
-    width: 17.2,
-    height: 28.7,
-    dotPos: { left: 50, top: 50 },
-    tooltipSide: 'top',
-  },
-];
-
-const DESK_IMAGE = '/images/DeskBgUpdated.png';
-
 export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const deskRef = useRef<HTMLDivElement | null>(null);
-  const prefersReducedMotion = useReducedMotion();
+  const canvasHostRef = useRef<HTMLDivElement | null>(null);
 
-  // Hotspot & Panel State
-  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [hoveredId, setHoveredId] = useState<Desk3DObjectId | null>(null);
   const [selectedPanel, setSelectedPanel] = useState<string | null>(null);
-  const [clickedHotspotId, setClickedHotspotId] = useState<string | null>(null);
-  const [deskSize, setDeskSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
+  const [sceneLoaded, setSceneLoaded] = useState(false);
+  const [loadingStageText, setLoadingStageText] = useState('Loading room and desk...');
 
-  // Subtle 2.5D cursor parallax on the desk container (desk photo + projected phone screen tilt together)
-  const rawRotateX = useMotionValue(0);
-  const rawRotateY = useMotionValue(0);
-  const rotateX = useSpring(rawRotateX, { stiffness: 130, damping: 24, mass: 0.55 });
-  const rotateY = useSpring(rawRotateY, { stiffness: 130, damping: 24, mass: 0.55 });
-
-  useEffect(() => {
-    const el = deskRef.current;
-    if (!el) return;
-    const syncSize = () => {
-      setDeskSize({ w: el.clientWidth, h: el.clientHeight });
-    };
-    syncSize();
-    const ro = new ResizeObserver(syncSize);
-    ro.observe(el);
-    window.addEventListener('resize', syncSize);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener('resize', syncSize);
-    };
-  }, []);
+  const hoveredIdRef = useRef<Desk3DObjectId | null>(null);
+  const selectedPanelRef = useRef<string | null>(null);
+  const markerRefs = useRef<Partial<Record<Desk3DObjectId, HTMLButtonElement | null>>>({});
+  const markerRingRefs = useRef<Partial<Record<Desk3DObjectId, HTMLSpanElement | null>>>({});
+  const hoverLabelRef = useRef<HTMLDivElement | null>(null);
+  const vignetteRef = useRef<HTMLDivElement | null>(null);
+  const frameGuideRef = useRef<HTMLDivElement | null>(null);
+  const controlsHintRef = useRef<HTMLSpanElement | null>(null);
 
   useEffect(() => {
-    if (selectedPanel || prefersReducedMotion) {
-      rawRotateX.set(0);
-      rawRotateY.set(0);
+    hoveredIdRef.current = hoveredId;
+  }, [hoveredId]);
+
+  useEffect(() => {
+    selectedPanelRef.current = selectedPanel;
+    if (selectedPanel) {
+      hoveredIdRef.current = null;
     }
-  }, [selectedPanel, prefersReducedMotion, rawRotateX, rawRotateY]);
+  }, [selectedPanel]);
 
-  const handleDeskMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (selectedPanel || prefersReducedMotion) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return;
-    const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
-    const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
-    rawRotateY.set(nx * 1.8);
-    rawRotateX.set(-ny * 1.35);
-  };
-
-  const handleDeskMouseLeave = () => {
-    rawRotateX.set(0);
-    rawRotateY.set(0);
-  };
-
-  const playTactileClick = () => {
+  const playTactileClick = useCallback(() => {
     try {
       const audio = new Audio('/assets/sounds/click-soft.mp3');
       audio.volume = 0.45;
-      audio.play().catch(() => {});
-    } catch {}
-  };
+      audio.play().catch(() => { });
+    } catch { }
+  }, []);
 
-  // URL Hash/Query listener for direct panel deep linking
+  const openPanel = useCallback(
+    (panelId: string) => {
+      playTactileClick();
+      hoveredIdRef.current = null;
+      setHoveredId(null);
+      setSelectedPanel(panelId);
+    },
+    [playTactileClick]
+  );
+
+  // URL Query listener for direct panel deep linking
   useEffect(() => {
     const checkTargetPanel = () => {
-      const search = window.location.search;
-      const match = search.match(/panel=([a-z-]+)/);
-      if (match) {
-        const id = match[1];
-        if (id === 'keyboard' || id === 'basketball') setSelectedPanel('basketball');
+      const params = new URLSearchParams(window.location.search);
+      const id = params.get('panel');
+      if (id) {
+        if (id === 'keyboard' || id === 'basketball' || id === 'tech-stack') setSelectedPanel('basketball');
         else if (id === 'rubiks-cube' || id === 'rubiks') setSelectedPanel('rubiks-cube');
         else if (id === 'projects' || id === 'monitor' || id === 'left-monitor') setSelectedPanel('projects');
         else if (id === 'laptop' || id === 'profile' || id === 'about' || id === 'macbook') setSelectedPanel('laptop');
@@ -291,7 +120,7 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
     return () => window.removeEventListener('popstate', checkTargetPanel);
   }, []);
 
-  // Keyboard navigation: Escape key closes active panel (unless typing inside form field)
+  // Keyboard navigation: Escape key closes active panel
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -307,199 +136,830 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  const handleHotspotClick = (hotspot: DeskHotspot) => {
-    playTactileClick();
-    setClickedHotspotId(hotspot.id);
-    setTimeout(() => {
-      setSelectedPanel(hotspot.targetPanelId);
-      setClickedHotspotId(null);
-    }, 120);
-  };
+  // Three.js 3D Room + Table + Objects Stage
+  useEffect(() => {
+    const host = canvasHostRef.current;
+    if (!host) return;
 
-  const handleClosePanel = () => {
-    setSelectedPanel(null);
-  };
+    let disposed = false;
+
+    const width = host.clientWidth || window.innerWidth;
+    const height = host.clientHeight || window.innerHeight;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#a6bac8');
+
+    const aspect = width / Math.max(height, 1);
+    const hasDeepPanel =
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).has('panel');
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const skipIntro = hasDeepPanel || prefersReducedMotion;
+
+    const overviewPose = getOverviewCameraPose(aspect);
+    const heroPose = getDeskHeroCameraPose(aspect);
+    const initialPose = skipIntro ? heroPose : overviewPose;
+
+    const camera = new THREE.PerspectiveCamera(initialPose.fov, aspect, 0.05, 45);
+    camera.position.copy(initialPose.position);
+
+    const entranceCtrl = new DeskEntranceController(skipIntro);
+
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: 'high-performance',
+    });
+    renderer.setSize(width, height);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.06;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    const enhanceTextureQuality = (mat: THREE.Material) => {
+      const m = mat as THREE.MeshStandardMaterial;
+      const texKeys: Array<keyof THREE.MeshStandardMaterial> = [
+        'map',
+        'emissiveMap',
+        'normalMap',
+        'roughnessMap',
+        'metalnessMap',
+        'aoMap',
+      ];
+      for (const k of texKeys) {
+        const tex = m[k] as THREE.Texture | null | undefined;
+        if (tex && tex.isTexture) {
+          tex.anisotropy = maxAniso;
+          tex.needsUpdate = true;
+        }
+      }
+    };
+
+    const domEl = renderer.domElement;
+    domEl.className = 'block w-full h-full touch-none outline-none';
+    host.appendChild(domEl);
+
+    // Subtle studio environment reflections for metals, glass & displays
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    const envScene = new RoomEnvironment();
+    const envRT = pmremGenerator.fromScene(envScene, 0.04);
+    scene.environment = envRT.texture;
+    scene.environmentIntensity = 0.65;
+    envScene.dispose();
+    pmremGenerator.dispose();
+
+    // Free damped camera controls (orbit, zoom, pan) + keyboard WASD movement
+    const controls = new OrbitControls(camera, domEl);
+    controls.target.copy(initialPose.target);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.07;
+    controls.enableZoom = true;
+    controls.enablePan = true;
+    controls.enableRotate = true;
+    controls.screenSpacePanning = true;
+    controls.minDistance = 0.25;
+    controls.maxDistance = 6.2;
+    controls.minPolarAngle = 0.04;
+    controls.maxPolarAngle = Math.PI * 0.56;
+    controls.update();
+
+    // Cancel entrance camera glide immediately on any deliberate user camera input
+    const cancelEntranceOnUserInput = () => {
+      if (!entranceCtrl.isDone()) {
+        entranceCtrl.cancel();
+      }
+    };
+    domEl.addEventListener('wheel', cancelEntranceOnUserInput, { capture: true, passive: true });
+
+    // Crisp Architectural Daylight Studio Lighting (balanced so wall pigments stay rich, not washed out)
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.82);
+    scene.add(ambientLight);
+
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0xd8cfc4, 0.55);
+    hemiLight.position.set(0, 4, 0);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xfffcf5, 1.85);
+    keyLight.position.set(1.6, 3.2, 2.4);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.width = 2048;
+    keyLight.shadow.mapSize.height = 2048;
+    keyLight.shadow.camera.near = 0.5;
+    keyLight.shadow.camera.far = 10;
+    keyLight.shadow.camera.left = -2.6;
+    keyLight.shadow.camera.right = 2.6;
+    keyLight.shadow.camera.top = 2.5;
+    keyLight.shadow.camera.bottom = -2.0;
+    keyLight.shadow.bias = -0.0005;
+    keyLight.shadow.normalBias = 0.024;
+    scene.add(keyLight);
+
+    const fillLight = new THREE.DirectionalLight(0xeef2ff, 0.68);
+    fillLight.position.set(-2.2, 2.1, 1.8);
+    scene.add(fillLight);
+
+    // Sweeping warm studio highlight that glides left-to-right across the desk mid-flight
+    const sweepLight = new THREE.PointLight(0xffe7bd, 0, 2.5, 1.5);
+    sweepLight.position.set(-1.3, 1.38, 0.34);
+    scene.add(sweepLight);
+
+    const studioTextures = createStudioRoomTextures(maxAniso);
+    let roomPropsHandle: StudioRoomPropsHandle | null = null;
+
+    const loader = new GLTFLoader();
+    const liveObjects: LiveObjectEntry[] = [];
+    const interactiveRoots: THREE.Object3D[] = [];
+
+    // Staged loader: 1) Empty Room -> 2) Modern Table -> 3) Tabletop Objects
+    const initScene = async () => {
+      try {
+        setLoadingStageText('Loading empty room and desk...');
+
+        const [roomRes, tableRes] = await Promise.all([
+          loader.loadAsync(ROOM_MODEL_URL),
+          loader.loadAsync(TABLE_MODEL_URL),
+        ]);
+        if (disposed) return;
+
+        // 1. Place Empty Room around the desk with plaster walls, hardwood floor & studio decor
+        const roomGroup = roomRes.scene;
+        roomGroup.scale.set(0.46, 0.55, 0.58);
+        roomGroup.updateMatrixWorld(true);
+        const roomBox = new THREE.Box3().setFromObject(roomGroup);
+        roomGroup.position.set(0, -roomBox.min.y, 1.85); // Cozy studio room with visible corners & rear wall at z ≈ -1.0m
+        roomGroup.traverse((child) => {
+          if ((child as THREE.Mesh).isMesh) {
+            const mesh = child as THREE.Mesh;
+            mesh.receiveShadow = true;
+            const n = mesh.name.toLowerCase();
+            let wallHex = '#a6bac8'; // Pale muted sky-sage side walls
+            let side: THREE.Side = THREE.DoubleSide;
+            let roughness = 0.92;
+            let wallMap: THREE.Texture | null = studioTextures.wallPlasterMap;
+            if (n.includes('cube__0')) {
+              // Replaced by world-scale oak plank floor in studioRoom.ts at y = 0.002
+              mesh.visible = false;
+              return;
+            } else if (n.includes('cube004')) {
+              wallHex = '#6d8798'; // Architectural Nordic slate-blue rear accent wall
+              roughness = 0.9;
+            } else if (n.includes('cube005')) {
+              wallHex = '#e7edf2'; // Clean off-white ceiling
+              roughness = 0.95;
+              side = THREE.FrontSide;
+              wallMap = null;
+            } else if (n.includes('cube001')) {
+              wallHex = '#a6bac8';
+              side = THREE.FrontSide;
+            }
+            mesh.material = new THREE.MeshStandardMaterial({
+              map: wallMap,
+              color: new THREE.Color(wallHex),
+              roughness,
+              metalness: 0.01,
+              side,
+            });
+          }
+        });
+        scene.add(roomGroup);
+        roomPropsHandle = buildStudioRoomProps(studioTextures);
+        scene.add(roomPropsHandle.root);
+
+        // 2. Place Modern Table centered cleanly on the floor (top surface = 0.78m)
+        const tableGroup = tableRes.scene;
+        const tableBox = new THREE.Box3().setFromObject(tableGroup);
+        const tableCenter = new THREE.Vector3();
+        tableBox.getCenter(tableCenter);
+        tableGroup.position.set(-tableCenter.x, -tableBox.min.y, -tableCenter.z);
+        tableGroup.traverse((child) => {
+          if ((child as THREE.Mesh).isMesh) {
+            const mesh = child as THREE.Mesh;
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            if (mesh.material) {
+              const ms = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+              ms.forEach(enhanceTextureQuality);
+            }
+          }
+        });
+        scene.add(tableGroup);
+
+        // 3. Load and place all tabletop objects onto modern_table.glb
+        setLoadingStageText('Placing objects on the table...');
+
+        let doneCount = 0;
+        const total = DESK_3D_OBJECTS.length;
+
+        const loadedResults = await Promise.allSettled(
+          DESK_3D_OBJECTS.map(async (spec) => {
+            const gltf = await loader.loadAsync(spec.modelUrl);
+            doneCount += 1;
+            if (!disposed) {
+              setLoadingStageText(`Loading 3D desk (${doneCount}/${total})...`);
+            }
+            return { spec, gltf };
+          })
+        );
+        if (disposed) return;
+
+        for (const result of loadedResults) {
+          if (result.status !== 'fulfilled') continue;
+          const { spec, gltf } = result.value;
+
+          const model = gltf.scene;
+          if (typeof spec.staticAnimTime === 'number' && gltf.animations?.length) {
+            const mixer = new THREE.AnimationMixer(model);
+            const action = mixer.clipAction(gltf.animations[0]);
+            action.play();
+            mixer.setTime(spec.staticAnimTime);
+            model.updateMatrixWorld(true);
+          }
+
+          const orientPivot = new THREE.Group();
+          model.rotation.x = spec.rotation.x;
+          model.rotation.z = spec.rotation.z;
+          orientPivot.add(model);
+          orientPivot.rotation.y = spec.rotation.y;
+          orientPivot.updateMatrixWorld(true);
+
+          // Measure baked orientation bounds and scale to target metric width
+          const rawBox = new THREE.Box3().setFromObject(orientPivot);
+          const rawSize = new THREE.Vector3();
+          rawBox.getSize(rawSize);
+          const spanX = Math.max(rawSize.x, rawSize.z * 0.25, 0.001);
+          const scaleFactor = spec.targetWidth / spanX;
+          orientPivot.scale.setScalar(scaleFactor);
+          orientPivot.updateMatrixWorld(true);
+
+          const scaledBox = new THREE.Box3().setFromObject(orientPivot);
+          const scaledCenter = new THREE.Vector3();
+          scaledBox.getCenter(scaledCenter);
+
+          // Center horizontally on pivot origin and sit bottom flush at local y = 0
+          orientPivot.position.set(-scaledCenter.x, -scaledBox.min.y, -scaledCenter.z);
+
+          const innerPivot = new THREE.Group();
+          innerPivot.add(orientPivot);
+
+          const outerGroup = new THREE.Group();
+          const baseY = TABLE_TOP_Y + (spec.position.yOffset ?? 0);
+          outerGroup.position.set(spec.position.x, baseY, spec.position.z);
+          outerGroup.add(innerPivot);
+
+          const mats: THREE.MeshStandardMaterial[] = [];
+
+          outerGroup.traverse((child) => {
+            if ((child as THREE.Mesh).isMesh) {
+              const mesh = child as THREE.Mesh;
+              mesh.castShadow = true;
+              // Skip self-shadowing on MacBook Air's thin keyboard decal quad to prevent shadow-acne striping
+              mesh.receiveShadow = spec.id !== 'profile';
+              mesh.userData.objectId = spec.id;
+
+              if (mesh.material) {
+                const matList = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+                matList.forEach((m) => {
+                  enhanceTextureQuality(m);
+                  const std = m as THREE.MeshStandardMaterial;
+                  if (std.isMeshStandardMaterial) {
+                    // Fix DualSense exporter BLEND alpha noise glitch so controller renders completely solid
+                    if (spec.id === 'controller') {
+                      std.transparent = false;
+                      std.alphaTest = 0;
+                      std.opacity = 1;
+                      std.depthWrite = true;
+                      std.needsUpdate = true;
+                    }
+                    std.userData.origEmissive = std.emissive ? std.emissive.clone() : new THREE.Color(0x000000);
+                    std.userData.origEmissiveIntensity = std.emissiveIntensity ?? 0;
+                    mats.push(std);
+                  }
+                });
+              }
+            }
+          });
+
+          scene.add(outerGroup);
+
+          if (spec.targetPanelId) {
+            interactiveRoots.push(outerGroup);
+            const finalBox = new THREE.Box3().setFromObject(innerPivot);
+            liveObjects.push({
+              spec,
+              outerGroup,
+              innerPivot,
+              materials: mats,
+              baseY,
+              baseRotY: innerPivot.rotation.y,
+              hoverAmount: 0,
+              markerAnchorLocalY:
+                spec.markerOffsetY ?? Math.max(0.04, (finalBox.max.y - finalBox.min.y) * 0.55),
+            });
+          }
+        }
+
+        // Pre-sort reveal order left-to-right across tabletop for entrance ripple
+        liveObjects.sort((a, b) => a.spec.position.x - b.spec.position.x);
+
+        // Seed clock/lamp/sunbeam state and render initial frame cleanly before hiding loader
+        roomPropsHandle?.updateAmbient(0, skipIntro ? 1 : 0, skipIntro ? 0 : 0.35);
+        renderer.toneMappingExposure = skipIntro ? 1.06 : 0.96;
+        renderer.render(scene, camera);
+        if (!disposed) {
+          setSceneLoaded(true);
+          if (!skipIntro) {
+            entranceCtrl.startEntrance(camera.aspect);
+          }
+        }
+      } catch (err) {
+        console.error('Error initializing 3D desk workspace:', err);
+        if (!disposed) {
+          setSceneLoaded(true);
+        }
+      }
+    };
+
+    initScene();
+
+    // Pointer raycasting for object hover + clicks (OrbitControls handles camera orbit/zoom/pan)
+    const raycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2(-9, -9);
+    let pointerDownPos: { x: number; y: number } | null = null;
+
+    const findObjectId = (obj: THREE.Object3D | null): Desk3DObjectId | null => {
+      let cur: THREE.Object3D | null = obj;
+      while (cur) {
+        if (cur.userData?.objectId) return cur.userData.objectId as Desk3DObjectId;
+        cur = cur.parent;
+      }
+      return null;
+    };
+
+    const raycastAtClient = (clientX: number, clientY: number): Desk3DObjectId | null => {
+      if (selectedPanelRef.current) return null;
+      const rect = domEl.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return null;
+      pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointerNdc, camera);
+      const hits = raycaster.intersectObjects(interactiveRoots, true);
+      for (const hit of hits) {
+        const oid = findObjectId(hit.object);
+        if (oid) return oid;
+      }
+      return null;
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (pointerDownPos) {
+        if (!entranceCtrl.isDone() && Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) > 5) {
+          entranceCtrl.cancel();
+        }
+        return;
+      }
+      const hitId = raycastAtClient(e.clientX, e.clientY);
+      if (hitId !== hoveredIdRef.current) {
+        hoveredIdRef.current = hitId;
+        setHoveredId(hitId);
+      }
+      domEl.style.cursor = hitId ? 'pointer' : 'grab';
+    };
+
+    const onPointerLeave = () => {
+      if (hoveredIdRef.current !== null) {
+        hoveredIdRef.current = null;
+        setHoveredId(null);
+      }
+      domEl.style.cursor = 'grab';
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.button === 0) {
+        pointerDownPos = { x: e.clientX, y: e.clientY };
+      } else {
+        cancelEntranceOnUserInput();
+      }
+      domEl.style.cursor = 'grabbing';
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      const wasLeftClick = e.button === 0;
+      const down = pointerDownPos;
+      pointerDownPos = null;
+
+      if (!down || !wasLeftClick) {
+        domEl.style.cursor = raycastAtClient(e.clientX, e.clientY) ? 'pointer' : 'grab';
+        return;
+      }
+
+      const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+      if (moved > 6) {
+        domEl.style.cursor = raycastAtClient(e.clientX, e.clientY) ? 'pointer' : 'grab';
+        return;
+      }
+
+      const hitId = raycastAtClient(e.clientX, e.clientY);
+      if (hitId) {
+        const entry = liveObjects.find((o) => o.spec.id === hitId);
+        if (entry?.spec.targetPanelId) {
+          entranceCtrl.cancel();
+          openPanel(entry.spec.targetPanelId);
+        }
+      }
+      domEl.style.cursor = hitId ? 'pointer' : 'grab';
+    };
+
+    domEl.style.cursor = 'grab';
+    domEl.addEventListener('pointermove', onPointerMove);
+    domEl.addEventListener('pointerleave', onPointerLeave);
+    domEl.addEventListener('pointerdown', onPointerDown);
+    domEl.addEventListener('pointerup', onPointerUp);
+
+    const onResize = () => {
+      if (!host) return;
+      const w = host.clientWidth || window.innerWidth;
+      const h = host.clientHeight || window.innerHeight;
+      camera.aspect = w / Math.max(h, 1);
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    };
+    window.addEventListener('resize', onResize);
+
+    // Free WASD / Arrow / Q / E keyboard camera movement + R to reset framing
+    const activeMoveKeys = new Set<string>();
+    const onCameraKeyDown = (e: KeyboardEvent) => {
+      if (selectedPanelRef.current) return;
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey) {
+        entranceCtrl.triggerReset(camera, controls.target, camera.aspect);
+        return;
+      }
+      if (
+        e.code === 'KeyW' ||
+        e.code === 'KeyA' ||
+        e.code === 'KeyS' ||
+        e.code === 'KeyD' ||
+        e.code === 'KeyQ' ||
+        e.code === 'KeyE' ||
+        e.code === 'ArrowUp' ||
+        e.code === 'ArrowDown' ||
+        e.code === 'ArrowLeft' ||
+        e.code === 'ArrowRight' ||
+        e.code === 'ShiftLeft' ||
+        e.code === 'ShiftRight'
+      ) {
+        cancelEntranceOnUserInput();
+        activeMoveKeys.add(e.code);
+      }
+    };
+    const onCameraKeyUp = (e: KeyboardEvent) => {
+      activeMoveKeys.delete(e.code);
+    };
+    const clearMoveKeys = () => activeMoveKeys.clear();
+    window.addEventListener('keydown', onCameraKeyDown);
+    window.addEventListener('keyup', onCameraKeyUp);
+    window.addEventListener('blur', clearMoveKeys);
+
+    // Main render + smooth object hover animation loop
+    let rafId = 0;
+    let prevTime = performance.now();
+    const projVec = new THREE.Vector3();
+    const forwardVec = new THREE.Vector3();
+    const rightVec = new THREE.Vector3();
+    const moveDelta = new THREE.Vector3();
+    const upVec = new THREE.Vector3(0, 1, 0);
+
+    const tmpCamPos = new THREE.Vector3();
+    const tmpCamTarget = new THREE.Vector3();
+
+    const animate = (now: number) => {
+      rafId = requestAnimationFrame(animate);
+      const dt = Math.min((now - prevTime) / 1000, 0.05);
+      const elapsedSec = now / 1000;
+      prevTime = now;
+
+      if (!selectedPanelRef.current && activeMoveKeys.size > 0) {
+        camera.getWorldDirection(forwardVec);
+        forwardVec.y = 0;
+        if (forwardVec.lengthSq() > 1e-6) forwardVec.normalize();
+        rightVec.crossVectors(forwardVec, upVec).normalize();
+
+        moveDelta.set(0, 0, 0);
+        if (activeMoveKeys.has('KeyW') || activeMoveKeys.has('ArrowUp')) moveDelta.add(forwardVec);
+        if (activeMoveKeys.has('KeyS') || activeMoveKeys.has('ArrowDown')) moveDelta.sub(forwardVec);
+        if (activeMoveKeys.has('KeyD') || activeMoveKeys.has('ArrowRight')) moveDelta.add(rightVec);
+        if (activeMoveKeys.has('KeyA') || activeMoveKeys.has('ArrowLeft')) moveDelta.sub(rightVec);
+        if (activeMoveKeys.has('KeyE')) moveDelta.y += 1;
+        if (activeMoveKeys.has('KeyQ')) moveDelta.y -= 1;
+
+        if (moveDelta.lengthSq() > 0) {
+          const speed = activeMoveKeys.has('ShiftLeft') || activeMoveKeys.has('ShiftRight') ? 2.6 : 1.45;
+          moveDelta.normalize().multiplyScalar(speed * dt);
+          camera.position.add(moveDelta);
+          controls.target.add(moveDelta);
+          camera.position.x = THREE.MathUtils.clamp(camera.position.x, -2.9, 2.9);
+          camera.position.y = THREE.MathUtils.clamp(camera.position.y, 0.22, 4.2);
+          camera.position.z = THREE.MathUtils.clamp(camera.position.z, -0.75, 5.4);
+        }
+      } else if (selectedPanelRef.current && activeMoveKeys.size > 0) {
+        activeMoveKeys.clear();
+      }
+
+      controls.enabled = !selectedPanelRef.current;
+      if (selectedPanelRef.current) {
+        return;
+      }
+
+      const stepRes = entranceCtrl.step(dt, camera, controls.target);
+      if (stepRes.cameraDriven) {
+        camera.lookAt(controls.target);
+      } else if (stepRes.justCompletedEntrance) {
+        // Flush any stale OrbitControls damping delta/panOffset before locking the settled pose
+        tmpCamPos.copy(camera.position);
+        tmpCamTarget.copy(controls.target);
+        const prevDamp = controls.enableDamping;
+        controls.enableDamping = false;
+        controls.update();
+        camera.position.copy(tmpCamPos);
+        controls.target.copy(tmpCamTarget);
+        controls.update();
+        controls.enableDamping = prevDamp;
+      } else {
+        controls.update();
+      }
+
+      if (camera.position.y < 0.14) {
+        camera.position.y = 0.14;
+      }
+
+      renderer.toneMappingExposure = stepRes.exposure;
+      sweepLight.position.x = stepRes.sweepLightX;
+      sweepLight.intensity = stepRes.sweepLightIntensity;
+      roomPropsHandle?.updateAmbient(elapsedSec, stepRes.lampRamp, stepRes.fxActivity);
+
+      if (vignetteRef.current) {
+        vignetteRef.current.style.opacity = stepRes.vignetteOpacity.toFixed(3);
+      }
+      if (frameGuideRef.current) {
+        frameGuideRef.current.style.opacity = (stepRes.fxActivity * 0.75).toFixed(3);
+        frameGuideRef.current.style.transform = `scale(${stepRes.frameGuideScale.toFixed(4)})`;
+      }
+      if (controlsHintRef.current) {
+        controlsHintRef.current.style.opacity = stepRes.hintOpacity.toFixed(3);
+      }
+
+      const curHovered = selectedPanelRef.current ? null : hoveredIdRef.current;
+      const viewW = host.clientWidth || window.innerWidth;
+      const viewH = host.clientHeight || window.innerHeight;
+      const totalObjects = liveObjects.length;
+      let labelPosSet = false;
+
+      for (let i = 0; i < totalObjects; i++) {
+        const entry = liveObjects[i];
+        const isObjHovered = entry.spec.id === curHovered;
+        const targetHover = isObjHovered ? 1 : 0;
+        entry.hoverAmount += (targetHover - entry.hoverAmount) * 0.14;
+
+        const entranceGleam = stepRes.active
+          ? getObjectEntranceGleam(entry.spec.position.x, stepRes.progress)
+          : 0;
+
+        // Subtle vertical hover lift + delicate sunlight wave crest during arrival
+        entry.outerGroup.position.y =
+          entry.baseY + entry.hoverAmount * 0.014 + entranceGleam * 0.004;
+
+        // Per-object motion (Globe entrance decelerating turn + hover spin, Rubik's Cube tilt)
+        if (entry.spec.id === 'globe') {
+          if (stepRes.active) {
+            entry.innerPivot.rotation.y = stepRes.globeSpinOffset;
+          } else if (isObjHovered) {
+            entry.innerPivot.rotation.y += 0.015;
+          }
+        } else if (entry.spec.id === 'rubiks-cube') {
+          entry.innerPivot.rotation.z = entry.hoverAmount * 0.08 + entranceGleam * 0.03;
+        }
+
+        // Warm photographic highlight on hover or passing sunlight wave during entrance
+        const glowAmt = Math.max(entry.hoverAmount, entranceGleam * 0.85);
+        for (const mat of entry.materials) {
+          if (mat.userData.origEmissive) {
+            const origI = mat.userData.origEmissiveIntensity ?? 0;
+            if (glowAmt > 0.01) {
+              mat.emissive.lerpColors(
+                mat.userData.origEmissive as THREE.Color,
+                new THREE.Color('#2a2218'),
+                glowAmt
+              );
+              mat.emissiveIntensity = origI + glowAmt * 0.38;
+            } else {
+              mat.emissive.copy(mat.userData.origEmissive as THREE.Color);
+              mat.emissiveIntensity = origI;
+            }
+          }
+        }
+
+        // Project 3D anchor to screen space for clean diamond marker & hovered label
+        projVec.set(
+          entry.outerGroup.position.x,
+          entry.baseY + entry.markerAnchorLocalY + entry.hoverAmount * 0.014,
+          entry.outerGroup.position.z
+        );
+        projVec.project(camera);
+        const inFrontOfCamera = projVec.z <= 1;
+        const sx = (projVec.x * 0.5 + 0.5) * viewW;
+        const sy = (-projVec.y * 0.5 + 0.5) * viewH;
+
+        const reveal = getMarkerRevealFactor(stepRes.progress, i, totalObjects);
+        const markerEl = markerRefs.current[entry.spec.id];
+        if (markerEl) {
+          const mScale = 0.55 + 0.45 * reveal;
+          markerEl.style.transform = inFrontOfCamera
+            ? `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -50%) scale(${mScale.toFixed(3)})`
+            : 'translate3d(-9999px, -9999px, 0)';
+          markerEl.style.opacity = isObjHovered ? '0' : (0.85 * reveal).toFixed(3);
+        }
+
+        const ringEl = markerRingRefs.current[entry.spec.id];
+        if (ringEl) {
+          if (reveal > 0.05 && reveal < 0.96 && !isObjHovered) {
+            const rProg = (reveal - 0.05) / 0.91;
+            const rScale = 1 + rProg * 1.45;
+            const rOpacity = (1 - rProg) * 0.72;
+            ringEl.style.transform = `scale(${rScale.toFixed(3)})`;
+            ringEl.style.opacity = rOpacity.toFixed(3);
+          } else {
+            ringEl.style.opacity = '0';
+          }
+        }
+
+        if (isObjHovered && inFrontOfCamera && hoverLabelRef.current) {
+          const offsetY = entry.spec.labelOffsetY ?? 28;
+          hoverLabelRef.current.style.transform = `translate3d(${sx.toFixed(1)}px, ${(sy + offsetY).toFixed(1)}px, 0) translate(-50%, 0)`;
+          labelPosSet = true;
+        }
+      }
+
+      if (!labelPosSet && hoverLabelRef.current && !curHovered) {
+        hoverLabelRef.current.style.opacity = '0';
+      }
+
+      renderer.render(scene, camera);
+    };
+
+    rafId = requestAnimationFrame(animate);
+
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('keydown', onCameraKeyDown);
+      window.removeEventListener('keyup', onCameraKeyUp);
+      window.removeEventListener('blur', clearMoveKeys);
+      domEl.removeEventListener('wheel', cancelEntranceOnUserInput, { capture: true });
+      domEl.removeEventListener('pointermove', onPointerMove);
+      domEl.removeEventListener('pointerleave', onPointerLeave);
+      domEl.removeEventListener('pointerdown', onPointerDown);
+      domEl.removeEventListener('pointerup', onPointerUp);
+      controls.dispose();
+      envRT.dispose();
+      roomPropsHandle?.dispose();
+      Object.values(studioTextures).forEach((t) => t.dispose());
+      if (domEl.parentNode) domEl.parentNode.removeChild(domEl);
+      renderer.dispose();
+    };
+  }, [openPanel]);
+
+  const interactiveSpecs = DESK_3D_OBJECTS.filter((o) => Boolean(o.targetPanelId));
+  const activeHoveredSpec = interactiveSpecs.find((o) => o.id === hoveredId) ?? null;
 
   return (
-    <div
-      ref={containerRef}
-      onMouseMove={handleDeskMouseMove}
-      onMouseLeave={handleDeskMouseLeave}
-      style={{ perspective: '1600px' }}
-      className="relative h-screen w-screen overflow-hidden bg-black select-none"
-    >
-      {/* Top Navigation Bar: Plain Back Text Link with Arrow */}
+    <div className="relative h-screen w-screen overflow-hidden bg-[#c2d1dc] select-none">
+      {/* Top Navigation Bar: Plain Back Text Link + Quiet Free Camera Hint */}
       {selectedPanel !== 'notebook' &&
         selectedPanel !== 'smartphone' &&
         selectedPanel !== 'globe' && (
           <div className="absolute top-6 inset-x-6 sm:inset-x-8 z-[60] flex items-center justify-between pointer-events-none">
             <button
               type="button"
-              onClick={selectedPanel ? handleClosePanel : onBack}
-              className="pointer-events-auto group inline-flex items-center gap-2 text-sm font-medium text-zinc-300 hover:text-white transition-colors duration-150 cursor-pointer"
+              onClick={selectedPanel ? () => setSelectedPanel(null) : onBack}
+              className={`pointer-events-auto group inline-flex items-center gap-2 text-sm font-medium transition-colors duration-150 cursor-pointer ${selectedPanel
+                ? 'text-zinc-300 hover:text-white'
+                : 'text-zinc-700 hover:text-zinc-950'
+                }`}
               aria-label="Back"
             >
               <ArrowLeft className="w-4 h-4 transition-transform duration-150 group-hover:-translate-x-0.5" />
               <span>Back</span>
             </button>
+            {!selectedPanel && sceneLoaded && (
+              <span
+                ref={controlsHintRef}
+                className="hidden sm:inline text-xs font-medium tracking-[0.04em] text-zinc-900/90 opacity-0"
+                style={{ textShadow: '0 1px 4px rgba(255, 255, 255, 0.72)' }}
+              >
+                Drag to orbit · Scroll to zoom · WASD / Right-drag to move · R to reset
+              </span>
+            )}
           </div>
         )}
 
-      {/* =========================================================================
-          FULLSCREEN DESK BACKGROUND & PRECISELY ALIGNED INTERACTIVE OBJECTS
-          Locked aspect ratio math matches CSS object-cover without stretching or borders
-          ========================================================================= */}
-      <motion.div
-        ref={deskRef}
-        className="absolute left-1/2 top-1/2 overflow-hidden select-none will-change-transform"
-        style={{
-          width: 'max(100vw, calc(100vh * 2752 / 1536))',
-          height: 'max(100vh, calc(100vw * 1536 / 2752))',
-          x: '-50%',
-          y: '-50%',
-          rotateX,
-          rotateY,
-          scale: prefersReducedMotion || selectedPanel ? 1 : 1.032,
-        }}
-      >
-        {/* Fullscreen Base Desk Image */}
-        <Image
-          src={DESK_IMAGE}
-          alt="Interactive Desk Workspace Diorama"
-          fill
-          priority
-          unoptimized
-          className="object-cover w-full h-full select-none pointer-events-none"
-          draggable={false}
-        />
+      {/* Fullscreen Three.js 3D Room + Table + Objects Viewport */}
+      <div ref={canvasHostRef} className="absolute inset-0 w-full h-full z-10" />
 
-        {/* Live Perspective-Mapped iPhone Dynamic Island & Lock Screen Overlay */}
-        <DeskLivePhoneScreen deskWidth={deskSize.w} deskHeight={deskSize.h} />
+      {/* Entrance Visual Effects: Cinema Peripheral Vignette & Architectural Framing Guides */}
+      {sceneLoaded && !selectedPanel && (
+        <>
+          <div
+            ref={vignetteRef}
+            className="pointer-events-none absolute inset-0 z-[15] opacity-0"
+            style={{
+              background:
+                'radial-gradient(circle at 50% 48%, transparent 46%, rgba(16, 26, 38, 0.42) 100%)',
+            }}
+          />
+          <div
+            ref={frameGuideRef}
+            className="pointer-events-none absolute inset-7 sm:inset-10 z-[16] opacity-0"
+          >
+            <span className="absolute top-0 left-0 w-5 h-5 border-t-[1.5px] border-l-[1.5px] border-zinc-900/55 shadow-[-1px_-1px_0_rgba(255,255,255,0.65)]" />
+            <span className="absolute top-0 right-0 w-5 h-5 border-t-[1.5px] border-r-[1.5px] border-zinc-900/55 shadow-[1px_-1px_0_rgba(255,255,255,0.65)]" />
+            <span className="absolute bottom-0 left-0 w-5 h-5 border-b-[1.5px] border-l-[1.5px] border-zinc-900/55 shadow-[-1px_1px_0_rgba(255,255,255,0.65)]" />
+            <span className="absolute bottom-0 right-0 w-5 h-5 border-b-[1.5px] border-r-[1.5px] border-zinc-900/55 shadow-[1px_1px_0_rgba(255,255,255,0.65)]" />
+          </div>
+        </>
+      )}
 
-        {/* Clean Interactive Hotspots with Ambient Glow & Pure Name Typography */}
-        {DESK_HOTSPOTS.map((hotspot) => {
-          const isHovered = hoveredId === hotspot.id && !selectedPanel;
-          const isClicked = clickedHotspotId === hotspot.id;
-
-          return (
-            <motion.div
-              key={hotspot.id}
-              id={`hotspot-${hotspot.id}`}
-              role="button"
-              tabIndex={0}
-              aria-label={hotspot.name}
-              whileTap={{ scale: 0.96 }}
-              onClick={() => handleHotspotClick(hotspot)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  handleHotspotClick(hotspot);
-                }
-              }}
-              onMouseEnter={() => !selectedPanel && setHoveredId(hotspot.id)}
-              onMouseLeave={() => setHoveredId((curr) => (curr === hotspot.id ? null : curr))}
-              style={{
-                position: 'absolute',
-                left: `${hotspot.left}%`,
-                top: `${hotspot.top}%`,
-                width: `${hotspot.width}%`,
-                height: `${hotspot.height}%`,
-                zIndex: isHovered ? 45 : 30,
-                cursor: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpolygon points='12,4 20,12 12,20 4,12' fill='none' stroke='%23000000' stroke-width='3'/%3E%3Cpolygon points='12,4 20,12 12,20 4,12' fill='none' stroke='%23ffffff' stroke-width='1.5'/%3E%3Ccircle cx='12' cy='12' r='2' fill='%23ffffff'/%3E%3C/svg%3E") 12 12, pointer`,
-              }}
-              className="group select-none flex items-center justify-center outline-none pointer-events-auto"
-            >
-              {/* Resting State: Minimalist 6px Precision Diamond Marker */}
-              <div
-                className={`absolute pointer-events-none transition-all duration-200 ease-out ${
-                  isHovered ? 'opacity-0 scale-150' : 'opacity-80 group-hover:opacity-100 scale-100'
-                }`}
-                style={{
-                  left: `${hotspot.dotPos.left}%`,
-                  top: `${hotspot.dotPos.top}%`,
-                  transform: 'translate(-50%, -50%)',
+      {/* Screen-Projected Minimal Markers & Clean Object Name Label (Above WebGL Canvas) */}
+      {sceneLoaded && !selectedPanel && (
+        <div className="absolute inset-0 pointer-events-none z-20 overflow-hidden">
+          {interactiveSpecs.map((spec) => {
+            const isHovered = hoveredId === spec.id;
+            return (
+              <button
+                key={spec.id}
+                id={`hotspot-${spec.id}`}
+                type="button"
+                aria-label={spec.label}
+                ref={(el) => {
+                  markerRefs.current[spec.id] = el;
                 }}
+                onFocus={() => setHoveredId(spec.id)}
+                onBlur={() => setHoveredId((curr) => (curr === spec.id ? null : curr))}
+                onClick={() => spec.targetPanelId && openPanel(spec.targetPanelId)}
+                className="pointer-events-none absolute left-0 top-0 p-1 outline-none opacity-0"
               >
-                <div className="relative flex items-center justify-center">
-                  <span className="w-2 h-2 rotate-45 border border-white/80 bg-black/50 shadow-[0_0_8px_rgba(0,0,0,0.9)]" />
-                </div>
-              </div>
-
-              {/* Hover Effect 1: Soft Optical Spotlight Centered on Object */}
-              <AnimatePresence>
-                {isHovered && (
-                  <motion.div
-                    initial={{ opacity: 0, scale: 0.85 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.85 }}
-                    transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-                    className="absolute pointer-events-none -translate-x-1/2 -translate-y-1/2 rounded-full"
-                    style={{
-                      left: `${hotspot.dotPos.left}%`,
-                      top: `${hotspot.dotPos.top}%`,
-                      width: 'min(125%, 300px)',
-                      height: 'min(125%, 300px)',
-                      background:
-                        'radial-gradient(circle at center, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.03) 45%, transparent 72%)',
-                      filter: 'blur(6px)',
-                    }}
-                  />
-                )}
-              </AnimatePresence>
-
-              {/* Click Effect: Expanding Clean White Shockwave Pulse Ring */}
-              {isClicked && (
-                <motion.span
-                  initial={{ scale: 0.85, opacity: 1 }}
-                  animate={{ scale: 2.2, opacity: 0 }}
-                  transition={{ duration: 0.32, ease: 'easeOut' }}
-                  className="absolute inset-0 rounded-2xl border-2 border-white pointer-events-none shadow-[0_0_30px_rgba(255,255,255,0.9)]"
+                <span
+                  ref={(el) => {
+                    markerRingRefs.current[spec.id] = el;
+                  }}
+                  className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-0"
+                >
+                  <span className="block w-2.5 h-2.5 rotate-45 border border-zinc-900/65 bg-white/35" />
+                </span>
+                <span
+                  className={`block w-2 h-2 rotate-45 border border-zinc-900/75 bg-white/85 transition-opacity duration-150 ${isHovered ? 'opacity-0' : 'opacity-100'}`}
                 />
-              )}
+              </button>
+            );
+          })}
 
-              {/* Hover Effect 2: Compact Boxless Object Name Typography */}
-              <AnimatePresence>
-                {isHovered && !selectedPanel && (
-                  <motion.div
-                    initial={{
-                      opacity: 0,
-                      y: hotspot.tooltipSide === 'bottom' ? -6 : 6,
-                      scale: 0.96,
-                    }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{
-                      opacity: 0,
-                      y: hotspot.tooltipSide === 'bottom' ? -4 : 4,
-                      scale: 0.96,
-                    }}
-                    transition={{ type: 'spring', stiffness: 420, damping: 28 }}
-                    className={`absolute z-50 pointer-events-none select-none whitespace-nowrap ${
-                      hotspot.left + hotspot.width > 85
-                        ? 'right-20 sm:right-24'
-                        : 'left-1/2 -translate-x-1/2'
-                    } ${
-                      hotspot.tooltipSide === 'center'
-                        ? 'top-1/2 -translate-y-1/2'
-                        : hotspot.tooltipSide === 'bottom'
-                        ? 'top-[calc(100%+10px)]'
-                        : 'bottom-[calc(100%+10px)]'
-                    }`}
-                  >
-                    <span
-                      className="block font-sans text-xs sm:text-sm font-semibold uppercase tracking-[0.2em] text-white"
-                      style={{
-                        textShadow: '0 2px 14px rgba(0, 0, 0, 0.98), 0 1px 3px rgba(0, 0, 0, 0.95)',
-                      }}
-                    >
-                      {hotspot.name}
-                    </span>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </motion.div>
-          );
-        })}
-      </motion.div>
+          {/* Plain Centered Hover Label */}
+          <div
+            ref={hoverLabelRef}
+            className="absolute left-0 top-0 pointer-events-none select-none whitespace-nowrap transition-opacity duration-150"
+            style={{ opacity: activeHoveredSpec ? 1 : 0 }}
+          >
+            {activeHoveredSpec && (
+              <span
+                className="block font-sans text-xs sm:text-sm font-medium tracking-[0.06em] text-zinc-900"
+                style={{ textShadow: '0 1px 8px rgba(255, 255, 255, 0.95)' }}
+              >
+                {activeHoveredSpec.label}
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Uiverse Rainbow Glow Loader Overlay (shown when entering 3D desk while models load) */}
+      <AnimatePresence>
+        {!sceneLoaded && (
+          <motion.div
+            key="desk-3d-loader"
+            initial={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.35, ease: 'easeOut' }}
+            className="fixed inset-0 z-[55] bg-[#c2d1dc] flex items-center justify-center"
+          >
+            <WalrusLoader text={loadingStageText} />
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Backdrop overlay when a panel is open */}
       <AnimatePresence>
@@ -508,10 +968,9 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            onClick={handleClosePanel}
-            className={`fixed inset-0 z-[45] cursor-pointer ${
-              selectedPanel === 'ambient-sound' ? 'bg-black/90' : 'bg-[#0a0a0a]'
-            }`}
+            onClick={() => setSelectedPanel(null)}
+            className={`fixed inset-0 z-[45] cursor-pointer ${selectedPanel === 'ambient-sound' ? 'bg-black/90' : 'bg-[#0a0a0a]'
+              }`}
           />
         )}
       </AnimatePresence>
@@ -523,36 +982,22 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
             initial={{ opacity: 0, scale: 0.97 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.98, transition: { duration: 0.16, ease: 'easeOut' } }}
-            transition={{
-              type: 'spring',
-              stiffness: 350,
-              damping: 30,
-            }}
+            transition={{ duration: 0.24, ease: [0.22, 0.61, 0.36, 1] }}
             onClick={(e) => e.stopPropagation()}
-            className={`fixed z-50 overflow-hidden flex flex-col ${
-              selectedPanel === 'ambient-sound'
-                ? 'inset-0 w-full h-full bg-black/90 border-0 shadow-none p-0 flex items-center justify-center'
-                : 'inset-0 w-full h-full bg-[#0a0a0a] border-0 shadow-none p-0 overflow-hidden'
-            }`}
+            className={`fixed z-50 overflow-hidden flex flex-col ${selectedPanel === 'ambient-sound'
+              ? 'inset-0 w-full h-full bg-black/90 border-0 shadow-none p-0 flex items-center justify-center'
+              : 'inset-0 w-full h-full bg-[#0a0a0a] border-0 shadow-none p-0 overflow-hidden'
+              }`}
           >
-            {/* Active Panel Content */}
             <div className="flex-1 h-full w-full overflow-hidden flex items-center justify-center">
-              {/* Studio Display -> Projects */}
-              {selectedPanel === 'projects' && <ProjectsPanel onClose={handleClosePanel} />}
-              {/* Laptop MacBook Pro -> Blue Character & Chat (AboutPanel) */}
-              {selectedPanel === 'laptop' && <AboutPanel onClose={handleClosePanel} />}
-              {/* Spiral Notebook -> Minimalist Developer Typing Challenge & Contact */}
-              {selectedPanel === 'notebook' && <NotebookTypingPanel onClose={handleClosePanel} />}
-              {/* Headphones -> Ambient Sound Slider Wheel (Just the slider with music labels) */}
-              {selectedPanel === 'ambient-sound' && <AmbientSoundPanel onClose={handleClosePanel} />}
-              {/* Keyboard -> Basketball Tech Stack */}
-              {selectedPanel === 'basketball' && <TechStackPanel onClose={handleClosePanel} />}
-              {/* Rubik's Cube -> 3D Speedcube Puzzle Game */}
-              {selectedPanel === 'rubiks-cube' && <RubiksCubeModal onClose={handleClosePanel} />}
-              {/* Smartphone -> Contact & Socials */}
-              {selectedPanel === 'smartphone' && <ContactPanel onClose={handleClosePanel} />}
-              {/* Desk Globe -> Journey Timeline */}
-              {selectedPanel === 'globe' && <JourneyPanel onClose={handleClosePanel} />}
+              {selectedPanel === 'projects' && <ProjectsPanel onClose={() => setSelectedPanel(null)} />}
+              {selectedPanel === 'laptop' && <AboutPanel onClose={() => setSelectedPanel(null)} />}
+              {selectedPanel === 'notebook' && <NotebookTypingPanel onClose={() => setSelectedPanel(null)} />}
+              {selectedPanel === 'ambient-sound' && <AmbientSoundPanel onClose={() => setSelectedPanel(null)} />}
+              {selectedPanel === 'basketball' && <TechStackPanel onClose={() => setSelectedPanel(null)} />}
+              {selectedPanel === 'rubiks-cube' && <RubiksCubeModal onClose={() => setSelectedPanel(null)} />}
+              {selectedPanel === 'smartphone' && <ContactPanel onClose={() => setSelectedPanel(null)} />}
+              {selectedPanel === 'globe' && <JourneyPanel onClose={() => setSelectedPanel(null)} />}
             </div>
           </motion.div>
         )}
