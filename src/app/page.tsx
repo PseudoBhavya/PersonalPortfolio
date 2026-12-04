@@ -1,11 +1,15 @@
 'use client';
 
 import React, { useState } from 'react';
+import dynamic from 'next/dynamic';
 import { motion, AnimatePresence } from 'framer-motion';
 import { HeroSection } from '@/components/HeroSection';
-import { DeskWorkspace } from '@/components/DeskWorkspace';
 import { AudioProvider } from '@/context/AudioContext';
 import { GlobalAudioIndicator } from '@/components/GlobalAudioIndicator';
+
+const DeskWorkspace = dynamic(() => import('@/components/DeskWorkspace'), {
+  ssr: false,
+});
 
 export default function Home() {
   // Default to the landing screen with the new interactive sky/stars video & Galactrex pull cord

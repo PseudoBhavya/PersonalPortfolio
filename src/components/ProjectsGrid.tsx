@@ -186,11 +186,10 @@ export const ProjectsGrid: React.FC = () => {
             <button
               key={tab.id}
               onClick={() => setActiveFilter(tab.id as 'all' | 'ai' | 'fullstack' | 'algorithms')}
-              className={`px-3.5 py-1.5 rounded-lg font-mono text-xs uppercase tracking-wider transition-all ${
-                activeFilter === tab.id
-                  ? 'bg-white text-black font-bold shadow-md'
-                  : 'text-zinc-400 hover:text-white hover:bg-white/[0.05]'
-              }`}
+              className={`px-3.5 py-1.5 rounded-lg font-mono text-xs uppercase tracking-wider transition-all ${activeFilter === tab.id
+                ? 'bg-white text-black font-bold shadow-md'
+                : 'text-zinc-400 hover:text-white hover:bg-white/[0.05]'
+                }`}
             >
               {tab.label}
             </button>
@@ -212,9 +211,8 @@ export const ProjectsGrid: React.FC = () => {
                 exit={{ opacity: 0, scale: 0.95 }}
                 transition={{ duration: 0.4, delay: index * 0.08 }}
                 onClick={() => setSelectedProject(project)}
-                className={`group relative rounded-2xl glass-surface glass-surface-hover p-6 sm:p-7 flex flex-col justify-between cursor-pointer border border-white/10 ${
-                  isLarge ? 'md:col-span-1 lg:col-span-1 lg:row-span-1' : ''
-                }`}
+                className={`group relative rounded-2xl glass-surface glass-surface-hover p-6 sm:p-7 flex flex-col justify-between cursor-pointer border border-white/10 ${isLarge ? 'md:col-span-1 lg:col-span-1 lg:row-span-1' : ''
+                  }`}
               >
                 {/* 1-Bit Accent Header */}
                 <div>

@@ -4,6 +4,18 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  async rewrites() {
+    return [
+      {
+        source: '/videos/:path*',
+        destination: '/api/media/videos/:path*',
+      },
+      {
+        source: '/models/:path*',
+        destination: '/api/media/models/:path*',
+      },
+    ];
+  },
   turbopack: {
     rules: {
       "*.css": {

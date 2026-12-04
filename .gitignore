@@ -10,6 +10,9 @@
 !.yarn/releases
 !.yarn/versions
 
+# backup
+/cleanup-backup/
+
 # testing
 /coverage
 

@@ -1,4 +1,3 @@
-// @ts-nocheck
 "use client"
 
 import * as React from "react"
@@ -301,9 +300,12 @@ export default function CurvedLensCarousel({
   const [index, setIndex] = React.useState(0)
   const [shown, setShown] = React.useState(true)
   const [noGL, setNoGL] = React.useState(false)
-  const api = React.useRef({ go: (_d: number) => {} })
+  const api = React.useRef<{ go: (dir: number) => void }>({ go: () => { } })
   const onChangeRef = React.useRef(onChange)
-  onChangeRef.current = onChange
+
+  React.useEffect(() => {
+    onChangeRef.current = onChange
+  }, [onChange])
 
   React.useEffect(() => {
     const canvas = canvasRef.current
@@ -377,7 +379,7 @@ export default function CurvedLensCarousel({
       dpr = Math.min(2, window.devicePixelRatio || 1)
       canvas.width = Math.round(W * dpr)
       canvas.height = Math.round(H * dpr)
-      ;[cw, ch] = cardSize(W, H)
+        ;[cw, ch] = cardSize(W, H)
       gap = cw * 0.14
       gl.viewport(0, 0, canvas.width, canvas.height)
       kick()
@@ -422,7 +424,7 @@ export default function CurvedLensCarousel({
         if (reduced.matches) {
           pos = target
           vel = 0
-        } else [pos, vel] = springStep(pos, vel, target, dt)
+        } else[pos, vel] = springStep(pos, vel, target, dt)
       }
       const idx = wrap(Math.round(pos), n)
       if (idx !== current) {

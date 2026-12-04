@@ -1,22 +1,34 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowLeft } from 'lucide-react';
+import { playSoftClickSound } from '@/lib/utils';
 
-import { ProjectsPanel } from './panels/ProjectsPanel';
-import { TechStackPanel } from './panels/TechStackPanel';
-import { RubiksCubeModal } from './panels/RubiksCubeModal';
-import { AboutPanel } from './panels/AboutPanel';
-import { NotebookTypingPanel } from './panels/NotebookTypingPanel';
-import { JourneyPanel } from './panels/JourneyPanel';
-import { AmbientSoundPanel } from './panels/AmbientSoundPanel';
-import { ContactPanel } from './panels/ContactPanel';
-import { WalrusLoader } from './ui/WalrusLoader';
+const ProjectsPanel = lazy(() =>
+  import('./panels/ProjectsPanel').then((m) => ({ default: m.ProjectsPanel }))
+);
+const TechStackPanel = lazy(() => import('./panels/TechStackPanel'));
+const RubiksCubeModal = lazy(() =>
+  import('./panels/RubiksCubeModal').then((m) => ({ default: m.RubiksCubeModal }))
+);
+const AboutPanel = lazy(() =>
+  import('./panels/AboutPanel').then((m) => ({ default: m.AboutPanel }))
+);
+const NotebookResumeStudio = lazy(() => import('./resume/NotebookResumeStudio'));
+const JourneyPanel = lazy(() => import('./panels/JourneyPanel'));
+const AmbientSoundPanel = lazy(() => import('./panels/AmbientSoundPanel'));
+const ContactPanel = lazy(() => import('./panels/ContactPanel'));
+import { BallPitLoader } from './ui/BallPitLoader';
+import {
+  getDeskProgressSnapshot,
+  markDeskEnteredOnce,
+  startDeskPreload,
+} from '@/lib/deskPreloader';
 import {
   ROOM_MODEL_URL,
   TABLE_MODEL_URL,
@@ -59,10 +71,24 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
   const [hoveredId, setHoveredId] = useState<Desk3DObjectId | null>(null);
   const [selectedPanel, setSelectedPanel] = useState<string | null>(null);
   const [sceneLoaded, setSceneLoaded] = useState(false);
-  const [loadingStageText, setLoadingStageText] = useState('Loading room and desk...');
+
+  const [showBallLoader, setShowBallLoader] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const hasDeepPanel = new URLSearchParams(window.location.search).has('panel');
+    if (hasDeepPanel) return false;
+    return !getDeskProgressSnapshot().allCached;
+  });
+  const [loaderRevealed, setLoaderRevealed] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    const hasDeepPanel = new URLSearchParams(window.location.search).has('panel');
+    if (hasDeepPanel) return true;
+    return getDeskProgressSnapshot().allCached;
+  });
 
   const hoveredIdRef = useRef<Desk3DObjectId | null>(null);
   const selectedPanelRef = useRef<string | null>(null);
+  const showBallLoaderRef = useRef<boolean>(showBallLoader);
+  const startEntranceRef = useRef<(() => void) | null>(null);
   const markerRefs = useRef<Partial<Record<Desk3DObjectId, HTMLButtonElement | null>>>({});
   const markerRingRefs = useRef<Partial<Record<Desk3DObjectId, HTMLSpanElement | null>>>({});
   const hoverLabelRef = useRef<HTMLDivElement | null>(null);
@@ -81,23 +107,12 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
     }
   }, [selectedPanel]);
 
-  const playTactileClick = useCallback(() => {
-    try {
-      const audio = new Audio('/assets/sounds/click-soft.mp3');
-      audio.volume = 0.45;
-      audio.play().catch(() => { });
-    } catch { }
+  const openPanel = useCallback((panelId: string) => {
+    playSoftClickSound(0.45);
+    hoveredIdRef.current = null;
+    setHoveredId(null);
+    setSelectedPanel(panelId);
   }, []);
-
-  const openPanel = useCallback(
-    (panelId: string) => {
-      playTactileClick();
-      hoveredIdRef.current = null;
-      setHoveredId(null);
-      setSelectedPanel(panelId);
-    },
-    [playTactileClick]
-  );
 
   // URL Query listener for direct panel deep linking
   useEffect(() => {
@@ -175,7 +190,7 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.06;
+    renderer.toneMappingExposure = 0.93;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -203,16 +218,16 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
     domEl.className = 'block w-full h-full touch-none outline-none';
     host.appendChild(domEl);
 
-    // Subtle studio environment reflections for metals, glass & displays
+    // Crisp studio environment reflections for metals, glass & displays
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     const envScene = new RoomEnvironment();
     const envRT = pmremGenerator.fromScene(envScene, 0.04);
     scene.environment = envRT.texture;
-    scene.environmentIntensity = 0.65;
+    scene.environmentIntensity = 0.88;
     envScene.dispose();
     pmremGenerator.dispose();
 
-    // Free damped camera controls (orbit, zoom, pan) + keyboard WASD movement
+    // Free damped camera controls clamped cleanly inside studio walls up to the table-and-room vista
     const controls = new OrbitControls(camera, domEl);
     controls.target.copy(initialPose.target);
     controls.enableDamping = true;
@@ -221,10 +236,12 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
     controls.enablePan = true;
     controls.enableRotate = true;
     controls.screenSpacePanning = true;
-    controls.minDistance = 0.25;
-    controls.maxDistance = 6.2;
-    controls.minPolarAngle = 0.04;
-    controls.maxPolarAngle = Math.PI * 0.56;
+    controls.minDistance = 0.55;
+    controls.maxDistance = 2.62;
+    controls.minPolarAngle = 0.22;
+    controls.maxPolarAngle = Math.PI * 0.495;
+    controls.minAzimuthAngle = -0.82;
+    controls.maxAzimuthAngle = 0.82;
     controls.update();
 
     // Cancel entrance camera glide immediately on any deliberate user camera input
@@ -235,15 +252,15 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
     };
     domEl.addEventListener('wheel', cancelEntranceOnUserInput, { capture: true, passive: true });
 
-    // Crisp Architectural Daylight Studio Lighting (balanced so wall pigments stay rich, not washed out)
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.82);
+    // Optical ND-calibrated sculptural daylight ratio (rich shadows + crisp specular separation, never flat)
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.44);
     scene.add(ambientLight);
 
-    const hemiLight = new THREE.HemisphereLight(0xffffff, 0xd8cfc4, 0.55);
+    const hemiLight = new THREE.HemisphereLight(0xf6f9fc, 0xb8ada0, 0.42);
     hemiLight.position.set(0, 4, 0);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfffcf5, 1.85);
+    const keyLight = new THREE.DirectionalLight(0xfffaf0, 2.02);
     keyLight.position.set(1.6, 3.2, 2.4);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.width = 2048;
@@ -256,9 +273,10 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
     keyLight.shadow.camera.bottom = -2.0;
     keyLight.shadow.bias = -0.0005;
     keyLight.shadow.normalBias = 0.024;
+    keyLight.shadow.radius = 2.2;
     scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight(0xeef2ff, 0.68);
+    const fillLight = new THREE.DirectionalLight(0xdce8f6, 0.50);
     fillLight.position.set(-2.2, 2.1, 1.8);
     scene.add(fillLight);
 
@@ -270,97 +288,101 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
     const studioTextures = createStudioRoomTextures(maxAniso);
     let roomPropsHandle: StudioRoomPropsHandle | null = null;
 
+    THREE.Cache.enabled = true;
+    startDeskPreload();
+
     const loader = new GLTFLoader();
+    const loadGltfWithTimeout = (url: string, timeoutMs = 10_000) =>
+      Promise.race([
+        loader.loadAsync(url),
+        new Promise<never>((_, reject) =>
+          window.setTimeout(() => reject(new Error(`Timeout loading ${url}`)), timeoutMs)
+        ),
+      ]);
+
     const liveObjects: LiveObjectEntry[] = [];
     const interactiveRoots: THREE.Object3D[] = [];
 
     // Staged loader: 1) Empty Room -> 2) Modern Table -> 3) Tabletop Objects
     const initScene = async () => {
       try {
-        setLoadingStageText('Loading empty room and desk...');
-
-        const [roomRes, tableRes] = await Promise.all([
-          loader.loadAsync(ROOM_MODEL_URL),
-          loader.loadAsync(TABLE_MODEL_URL),
+        const [roomResult, tableResult] = await Promise.allSettled([
+          loadGltfWithTimeout(ROOM_MODEL_URL),
+          loadGltfWithTimeout(TABLE_MODEL_URL),
         ]);
         if (disposed) return;
 
         // 1. Place Empty Room around the desk with plaster walls, hardwood floor & studio decor
-        const roomGroup = roomRes.scene;
-        roomGroup.scale.set(0.46, 0.55, 0.58);
-        roomGroup.updateMatrixWorld(true);
-        const roomBox = new THREE.Box3().setFromObject(roomGroup);
-        roomGroup.position.set(0, -roomBox.min.y, 1.85); // Cozy studio room with visible corners & rear wall at z ≈ -1.0m
-        roomGroup.traverse((child) => {
-          if ((child as THREE.Mesh).isMesh) {
-            const mesh = child as THREE.Mesh;
-            mesh.receiveShadow = true;
-            const n = mesh.name.toLowerCase();
-            let wallHex = '#a6bac8'; // Pale muted sky-sage side walls
-            let side: THREE.Side = THREE.DoubleSide;
-            let roughness = 0.92;
-            let wallMap: THREE.Texture | null = studioTextures.wallPlasterMap;
-            if (n.includes('cube__0')) {
-              // Replaced by world-scale oak plank floor in studioRoom.ts at y = 0.002
-              mesh.visible = false;
-              return;
-            } else if (n.includes('cube004')) {
-              wallHex = '#6d8798'; // Architectural Nordic slate-blue rear accent wall
-              roughness = 0.9;
-            } else if (n.includes('cube005')) {
-              wallHex = '#e7edf2'; // Clean off-white ceiling
-              roughness = 0.95;
-              side = THREE.FrontSide;
-              wallMap = null;
-            } else if (n.includes('cube001')) {
-              wallHex = '#a6bac8';
-              side = THREE.FrontSide;
+        if (roomResult.status === 'fulfilled') {
+          const roomGroup = roomResult.value.scene;
+          roomGroup.scale.set(0.46, 0.55, 0.58);
+          roomGroup.updateMatrixWorld(true);
+          const roomBox = new THREE.Box3().setFromObject(roomGroup);
+          roomGroup.position.set(0, -roomBox.min.y, 1.85); // Cozy studio room with visible corners & rear wall at z ≈ -1.0m
+          roomGroup.traverse((child) => {
+            if ((child as THREE.Mesh).isMesh) {
+              const mesh = child as THREE.Mesh;
+              mesh.receiveShadow = true;
+              const n = mesh.name.toLowerCase();
+              let wallHex = '#a6bac8'; // Pale muted sky-sage side walls
+              let side: THREE.Side = THREE.DoubleSide;
+              let roughness = 0.92;
+              let wallMap: THREE.Texture | null = studioTextures.wallPlasterMap;
+              if (n.includes('cube__0')) {
+                // Replaced by world-scale oak plank floor in studioRoom.ts at y = 0.002
+                mesh.visible = false;
+                return;
+              } else if (n.includes('cube004')) {
+                wallHex = '#6d8798'; // Architectural Nordic slate-blue rear accent wall
+                roughness = 0.9;
+              } else if (n.includes('cube005')) {
+                wallHex = '#e7edf2'; // Clean off-white ceiling
+                roughness = 0.95;
+                side = THREE.FrontSide;
+                wallMap = null;
+              } else if (n.includes('cube001')) {
+                wallHex = '#a6bac8';
+                side = THREE.FrontSide;
+              }
+              mesh.material = new THREE.MeshStandardMaterial({
+                map: wallMap,
+                color: new THREE.Color(wallHex),
+                roughness,
+                metalness: 0.01,
+                side,
+              });
             }
-            mesh.material = new THREE.MeshStandardMaterial({
-              map: wallMap,
-              color: new THREE.Color(wallHex),
-              roughness,
-              metalness: 0.01,
-              side,
-            });
-          }
-        });
-        scene.add(roomGroup);
+          });
+          scene.add(roomGroup);
+        }
         roomPropsHandle = buildStudioRoomProps(studioTextures);
         scene.add(roomPropsHandle.root);
 
         // 2. Place Modern Table centered cleanly on the floor (top surface = 0.78m)
-        const tableGroup = tableRes.scene;
-        const tableBox = new THREE.Box3().setFromObject(tableGroup);
-        const tableCenter = new THREE.Vector3();
-        tableBox.getCenter(tableCenter);
-        tableGroup.position.set(-tableCenter.x, -tableBox.min.y, -tableCenter.z);
-        tableGroup.traverse((child) => {
-          if ((child as THREE.Mesh).isMesh) {
-            const mesh = child as THREE.Mesh;
-            mesh.castShadow = true;
-            mesh.receiveShadow = true;
-            if (mesh.material) {
-              const ms = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-              ms.forEach(enhanceTextureQuality);
+        if (tableResult.status === 'fulfilled') {
+          const tableGroup = tableResult.value.scene;
+          const tableBox = new THREE.Box3().setFromObject(tableGroup);
+          const tableCenter = new THREE.Vector3();
+          tableBox.getCenter(tableCenter);
+          tableGroup.position.set(-tableCenter.x, -tableBox.min.y, -tableCenter.z);
+          tableGroup.traverse((child) => {
+            if ((child as THREE.Mesh).isMesh) {
+              const mesh = child as THREE.Mesh;
+              mesh.castShadow = true;
+              mesh.receiveShadow = true;
+              if (mesh.material) {
+                const ms = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+                ms.forEach(enhanceTextureQuality);
+              }
             }
-          }
-        });
-        scene.add(tableGroup);
+          });
+          scene.add(tableGroup);
+        }
 
-        // 3. Load and place all tabletop objects onto modern_table.glb
-        setLoadingStageText('Placing objects on the table...');
-
-        let doneCount = 0;
-        const total = DESK_3D_OBJECTS.length;
-
+        // 3. Load and place all tabletop objects onto modern_table.glb (10s fail-safe per GLB)
         const loadedResults = await Promise.allSettled(
           DESK_3D_OBJECTS.map(async (spec) => {
-            const gltf = await loader.loadAsync(spec.modelUrl);
-            doneCount += 1;
-            if (!disposed) {
-              setLoadingStageText(`Loading 3D desk (${doneCount}/${total})...`);
-            }
+            const gltf = await loadGltfWithTimeout(spec.modelUrl);
             return { spec, gltf };
           })
         );
@@ -371,6 +393,19 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
           const { spec, gltf } = result.value;
 
           const model = gltf.scene;
+          if (spec.stripNodeNames?.length) {
+            const toRemove: THREE.Object3D[] = [];
+            model.traverse((node) => {
+              const nm = node.name.toLowerCase();
+              if (spec.stripNodeNames!.some((pat) => nm.includes(pat))) {
+                toRemove.push(node);
+              }
+            });
+            toRemove.forEach((node) => {
+              node.parent?.remove(node);
+            });
+          }
+
           if (typeof spec.staticAnimTime === 'number' && gltf.animations?.length) {
             const mixer = new THREE.AnimationMixer(model);
             const action = mixer.clipAction(gltf.animations[0]);
@@ -406,7 +441,10 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
           innerPivot.add(orientPivot);
 
           const outerGroup = new THREE.Group();
-          const baseY = TABLE_TOP_Y + (spec.position.yOffset ?? 0);
+          const baseY =
+            spec.mountY !== undefined
+              ? spec.mountY
+              : TABLE_TOP_Y + (spec.position.yOffset ?? 0);
           outerGroup.position.set(spec.position.x, baseY, spec.position.z);
           outerGroup.add(innerPivot);
 
@@ -434,6 +472,7 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
                       std.depthWrite = true;
                       std.needsUpdate = true;
                     }
+                    std.envMapIntensity = 1.05;
                     std.userData.origEmissive = std.emissive ? std.emissive.clone() : new THREE.Color(0x000000);
                     std.userData.origEmissiveIntensity = std.emissiveIntensity ?? 0;
                     mats.push(std);
@@ -465,14 +504,21 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
         // Pre-sort reveal order left-to-right across tabletop for entrance ripple
         liveObjects.sort((a, b) => a.spec.position.x - b.spec.position.x);
 
-        // Seed clock/lamp/sunbeam state and render initial frame cleanly before hiding loader
+        // Seed clock/lamp/sunbeam state and render initial frame cleanly before revealing desk
         roomPropsHandle?.updateAmbient(0, skipIntro ? 1 : 0, skipIntro ? 0 : 0.35);
-        renderer.toneMappingExposure = skipIntro ? 1.06 : 0.96;
+        renderer.toneMappingExposure = skipIntro ? 0.93 : 0.86;
         renderer.render(scene, camera);
         if (!disposed) {
+          startEntranceRef.current = () => {
+            if (!skipIntro) {
+              entranceCtrl.startEntrance(camera.aspect);
+            }
+          };
           setSceneLoaded(true);
-          if (!skipIntro) {
-            entranceCtrl.startEntrance(camera.aspect);
+          // Start immediately only when the ball-pit loader was skipped (all cached / deep link)
+          if (!showBallLoaderRef.current) {
+            markDeskEnteredOnce();
+            startEntranceRef.current();
           }
         }
       } catch (err) {
@@ -662,9 +708,6 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
           moveDelta.normalize().multiplyScalar(speed * dt);
           camera.position.add(moveDelta);
           controls.target.add(moveDelta);
-          camera.position.x = THREE.MathUtils.clamp(camera.position.x, -2.9, 2.9);
-          camera.position.y = THREE.MathUtils.clamp(camera.position.y, 0.22, 4.2);
-          camera.position.z = THREE.MathUtils.clamp(camera.position.z, -0.75, 5.4);
         }
       } else if (selectedPanelRef.current && activeMoveKeys.size > 0) {
         activeMoveKeys.clear();
@@ -693,8 +736,14 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
         controls.update();
       }
 
-      if (camera.position.y < 0.14) {
-        camera.position.y = 0.14;
+      // Strictly clamp camera inside the room bounds so user cannot zoom out of the room
+      if (!stepRes.cameraDriven) {
+        camera.position.x = THREE.MathUtils.clamp(camera.position.x, -1.75, 1.75);
+        camera.position.y = THREE.MathUtils.clamp(camera.position.y, 0.72, 2.55);
+        camera.position.z = THREE.MathUtils.clamp(camera.position.z, 0.35, 2.68);
+        controls.target.x = THREE.MathUtils.clamp(controls.target.x, -0.95, 0.95);
+        controls.target.y = THREE.MathUtils.clamp(controls.target.y, 0.65, 1.55);
+        controls.target.z = THREE.MathUtils.clamp(controls.target.z, -0.92, 0.45);
       }
 
       renderer.toneMappingExposure = stepRes.exposure;
@@ -725,15 +774,15 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
         const targetHover = isObjHovered ? 1 : 0;
         entry.hoverAmount += (targetHover - entry.hoverAmount) * 0.14;
 
-        const entranceGleam = stepRes.active
+        const arrivalLift = stepRes.active
           ? getObjectEntranceGleam(entry.spec.position.x, stepRes.progress)
           : 0;
 
-        // Subtle vertical hover lift + delicate sunlight wave crest during arrival
+        // Crisp vertical hover lift + calm staggered arrival settle (no gold glitter)
         entry.outerGroup.position.y =
-          entry.baseY + entry.hoverAmount * 0.014 + entranceGleam * 0.004;
+          entry.baseY + entry.hoverAmount * 0.014 + arrivalLift * 0.008;
 
-        // Per-object motion (Globe entrance decelerating turn + hover spin, Rubik's Cube tilt)
+        // Per-object motion (Globe entrance decelerating turn + hover spin, Rubik's Cube & headphones settle)
         if (entry.spec.id === 'globe') {
           if (stepRes.active) {
             entry.innerPivot.rotation.y = stepRes.globeSpinOffset;
@@ -741,18 +790,20 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
             entry.innerPivot.rotation.y += 0.015;
           }
         } else if (entry.spec.id === 'rubiks-cube') {
-          entry.innerPivot.rotation.z = entry.hoverAmount * 0.08 + entranceGleam * 0.03;
+          entry.innerPivot.rotation.z = entry.hoverAmount * 0.08 + arrivalLift * 0.04;
+        } else if (entry.spec.id === 'controller' || entry.spec.id === 'phone') {
+          entry.innerPivot.rotation.x = entry.hoverAmount * -0.05;
         }
 
-        // Warm photographic highlight on hover or passing sunlight wave during entrance
-        const glowAmt = Math.max(entry.hoverAmount, entranceGleam * 0.85);
+        // Cool-neutral architectural highlight strictly on hover
+        const glowAmt = entry.hoverAmount;
         for (const mat of entry.materials) {
           if (mat.userData.origEmissive) {
             const origI = mat.userData.origEmissiveIntensity ?? 0;
             if (glowAmt > 0.01) {
               mat.emissive.lerpColors(
                 mat.userData.origEmissive as THREE.Color,
-                new THREE.Color('#2a2218'),
+                new THREE.Color('#202630'),
                 glowAmt
               );
               mat.emissiveIntensity = origI + glowAmt * 0.38;
@@ -831,6 +882,7 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
       Object.values(studioTextures).forEach((t) => t.dispose());
       if (domEl.parentNode) domEl.parentNode.removeChild(domEl);
       renderer.dispose();
+      startEntranceRef.current = null;
     };
   }, [openPanel]);
 
@@ -838,9 +890,13 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
   const activeHoveredSpec = interactiveSpecs.find((o) => o.id === hoveredId) ?? null;
 
   return (
-    <div className="relative h-screen w-screen overflow-hidden bg-[#c2d1dc] select-none">
+    <div
+      className={`relative h-screen w-screen overflow-hidden select-none ${loaderRevealed ? 'bg-[#c2d1dc]' : 'bg-[#0e0e12]'
+        }`}
+    >
       {/* Top Navigation Bar: Plain Back Text Link + Quiet Free Camera Hint */}
-      {selectedPanel !== 'notebook' &&
+      {loaderRevealed &&
+        selectedPanel !== 'notebook' &&
         selectedPanel !== 'smartphone' &&
         selectedPanel !== 'globe' && (
           <div className="absolute top-6 inset-x-6 sm:inset-x-8 z-[60] flex items-center justify-between pointer-events-none">
@@ -868,8 +924,24 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
           </div>
         )}
 
-      {/* Fullscreen Three.js 3D Room + Table + Objects Viewport */}
-      <div ref={canvasHostRef} className="absolute inset-0 w-full h-full z-10" />
+      {/* Fullscreen Three.js 3D Room + Table + Objects Viewport (ND + contrast-calibrated grading) */}
+      <div
+        ref={canvasHostRef}
+        className="absolute inset-0 w-full h-full z-10"
+        style={{ filter: 'brightness(0.95) contrast(1.08) saturate(1.11)' }}
+      />
+
+      {/* Full-Page Optical Neutral Density (ND) Graduated Glass Filter (post-Welcome page) */}
+      {loaderRevealed && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-[58]"
+          style={{
+            background:
+              'linear-gradient(180deg, rgba(10, 14, 20, 0.14) 0%, rgba(10, 14, 20, 0.03) 34%, rgba(10, 14, 20, 0.02) 72%, rgba(10, 14, 20, 0.16) 100%), radial-gradient(circle at 50% 48%, transparent 52%, rgba(10, 14, 20, 0.18) 100%)',
+          }}
+        />
+      )}
 
       {/* Entrance Visual Effects: Cinema Peripheral Vignette & Architectural Framing Guides */}
       {sceneLoaded && !selectedPanel && (
@@ -895,7 +967,7 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
       )}
 
       {/* Screen-Projected Minimal Markers & Clean Object Name Label (Above WebGL Canvas) */}
-      {sceneLoaded && !selectedPanel && (
+      {loaderRevealed && sceneLoaded && !selectedPanel && (
         <div className="absolute inset-0 pointer-events-none z-20 overflow-hidden">
           {interactiveSpecs.map((spec) => {
             const isHovered = hoveredId === spec.id;
@@ -946,20 +1018,21 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
         </div>
       )}
 
-      {/* Uiverse Rainbow Glow Loader Overlay (shown when entering 3D desk while models load) */}
-      <AnimatePresence>
-        {!sceneLoaded && (
-          <motion.div
-            key="desk-3d-loader"
-            initial={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.35, ease: 'easeOut' }}
-            className="fixed inset-0 z-[55] bg-[#c2d1dc] flex items-center justify-center"
-          >
-            <WalrusLoader text={loadingStageText} />
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* Interactive Ball-Pit Physics Loader (flat dark surface, zero glow/blur) */}
+      {showBallLoader && !selectedPanel && (
+        <BallPitLoader
+          sceneReady={sceneLoaded}
+          onRevealStart={() => {
+            showBallLoaderRef.current = false;
+            setLoaderRevealed(true);
+            markDeskEnteredOnce();
+            startEntranceRef.current?.();
+          }}
+          onComplete={() => {
+            setShowBallLoader(false);
+          }}
+        />
+      )}
 
       {/* Backdrop overlay when a panel is open */}
       <AnimatePresence>
@@ -990,14 +1063,16 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
               }`}
           >
             <div className="flex-1 h-full w-full overflow-hidden flex items-center justify-center">
-              {selectedPanel === 'projects' && <ProjectsPanel onClose={() => setSelectedPanel(null)} />}
-              {selectedPanel === 'laptop' && <AboutPanel onClose={() => setSelectedPanel(null)} />}
-              {selectedPanel === 'notebook' && <NotebookTypingPanel onClose={() => setSelectedPanel(null)} />}
-              {selectedPanel === 'ambient-sound' && <AmbientSoundPanel onClose={() => setSelectedPanel(null)} />}
-              {selectedPanel === 'basketball' && <TechStackPanel onClose={() => setSelectedPanel(null)} />}
-              {selectedPanel === 'rubiks-cube' && <RubiksCubeModal onClose={() => setSelectedPanel(null)} />}
-              {selectedPanel === 'smartphone' && <ContactPanel onClose={() => setSelectedPanel(null)} />}
-              {selectedPanel === 'globe' && <JourneyPanel onClose={() => setSelectedPanel(null)} />}
+              <Suspense fallback={null}>
+                {selectedPanel === 'projects' && <ProjectsPanel onClose={() => setSelectedPanel(null)} />}
+                {selectedPanel === 'laptop' && <AboutPanel onClose={() => setSelectedPanel(null)} />}
+                {selectedPanel === 'notebook' && <NotebookResumeStudio onClose={() => setSelectedPanel(null)} />}
+                {selectedPanel === 'ambient-sound' && <AmbientSoundPanel onClose={() => setSelectedPanel(null)} />}
+                {selectedPanel === 'basketball' && <TechStackPanel onClose={() => setSelectedPanel(null)} />}
+                {selectedPanel === 'rubiks-cube' && <RubiksCubeModal onClose={() => setSelectedPanel(null)} />}
+                {selectedPanel === 'smartphone' && <ContactPanel onClose={() => setSelectedPanel(null)} />}
+                {selectedPanel === 'globe' && <JourneyPanel onClose={() => setSelectedPanel(null)} />}
+              </Suspense>
             </div>
           </motion.div>
         )}

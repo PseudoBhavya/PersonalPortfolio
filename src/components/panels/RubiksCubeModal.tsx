@@ -76,7 +76,6 @@ export const RubiksCubeModal: React.FC<RubiksCubeModalProps> = () => {
   const [isSolving, setIsSolving] = useState(false);
   const [solveStep, setSolveStep] = useState<{ current: number; total: number } | null>(null);
   const [solvedMessage, setSolvedMessage] = useState<string | null>(null);
-  const [isLoaded, setIsLoaded] = useState(false);
 
   // Speedcube Stopwatch
   const [timerRunning, setTimerRunning] = useState(false);
@@ -520,8 +519,6 @@ export const RubiksCubeModal: React.FC<RubiksCubeModalProps> = () => {
             targetCubie.add(bakedMesh);
           }
         }
-
-        setIsLoaded(true);
       },
       undefined,
       (err) => console.error('Error loading rubiks_cube.glb for cubie assembly:', err)

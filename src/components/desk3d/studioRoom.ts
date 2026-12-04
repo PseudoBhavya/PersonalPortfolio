@@ -467,8 +467,8 @@ export function buildStudioRoomProps(tex: StudioRoomTextures): StudioRoomPropsHa
   rugMesh.castShadow = false;
   root.add(rugMesh);
 
-  // 3. REAR WALL CENTERPIECE: Warm Walnut Vertical Acoustic Slat Panel behind monitor
-  const panelW = 1.24;
+  // 3. REAR WALL CENTERPIECE: Warm Walnut Vertical Acoustic Slat Panel behind wall-mounted OLED TV
+  const panelW = 1.62;
   const panelH = 2.26;
   const panelY = 0.11 + panelH * 0.5;
   addShadowMesh(root, new THREE.BoxGeometry(panelW, panelH, 0.018), acousticFeltMat, [
@@ -477,7 +477,7 @@ export function buildStudioRoomProps(tex: StudioRoomTextures): StudioRoomPropsHa
     rearWallZ + 0.036,
   ]);
 
-  const slatCount = 19;
+  const slatCount = 25;
   const slatGeo = new THREE.BoxGeometry(0.034, panelH - 0.02, 0.024);
   const slats = new THREE.InstancedMesh(slatGeo, walnutMat, slatCount);
   slats.castShadow = true;
@@ -490,6 +490,16 @@ export function buildStudioRoomProps(tex: StudioRoomTextures): StudioRoomPropsHa
     slats.setMatrixAt(i, dummy.matrix);
   }
   root.add(slats);
+
+  // Slim VESA Wall-Mount Bracket + Subtle TV Bias Light Wash behind wall-mounted OLED TV
+  addShadowMesh(root, new THREE.BoxGeometry(0.44, 0.24, 0.022), charcoalSteelMat, [
+    0,
+    1.44,
+    rearWallZ + 0.074,
+  ]);
+  const tvBiasLight = new THREE.PointLight(0xdcebff, 0.0, 2.3, 1.7);
+  tvBiasLight.position.set(0, 1.44, rearWallZ + 0.16);
+  root.add(tvBiasLight);
 
   // 4. LEFT REAR WALL: Two Framed Architectural Prints
   const buildFramedPrint = (
@@ -518,11 +528,11 @@ export function buildStudioRoomProps(tex: StudioRoomTextures): StudioRoomPropsHa
     root.add(grp);
   };
 
-  buildFramedPrint(tex.artPrint1Map, 0.4, 0.52, -1.44, 1.56, rearWallZ + 0.038);
-  buildFramedPrint(tex.artPrint2Map, 0.34, 0.44, -0.94, 1.48, rearWallZ + 0.038);
+  buildFramedPrint(tex.artPrint1Map, 0.36, 0.48, -1.56, 1.56, rearWallZ + 0.038);
+  buildFramedPrint(tex.artPrint2Map, 0.32, 0.42, -1.12, 1.48, rearWallZ + 0.038);
 
   // 5. RIGHT REAR WALL: Wall Clock + Floating Oak Shelf with Leaning Print, Books & Ceramic Plant
-  const clockX = 1.28;
+  const clockX = 1.38;
   const clockY = 1.88;
   addShadowMesh(
     root,
@@ -563,9 +573,9 @@ export function buildStudioRoomProps(tex: StudioRoomTextures): StudioRoomPropsHa
   root.add(clockCap);
 
   // Floating Oak Shelf
-  const shelfX = 1.28;
+  const shelfX = 1.38;
   const shelfY = 1.38;
-  const shelfW = 0.88;
+  const shelfW = 0.80;
   const shelfD = 0.2;
   addShadowMesh(root, new THREE.BoxGeometry(shelfW, 0.028, shelfD), walnutMat, [
     shelfX,
@@ -837,96 +847,443 @@ export function buildStudioRoomProps(tex: StudioRoomTextures): StudioRoomPropsHa
     crZ - 0.28,
   ]);
 
-  // 10. ATMOSPHERIC DAYLIGHT SUNBEAMS & FLOATING DUST MOTES FROM LEFT WINDOW
-  const [beamCanvas, beamCtx] = makeCanvas(256, 256);
-  const beamGradX = beamCtx.createLinearGradient(0, 0, 256, 0);
-  beamGradX.addColorStop(0, 'rgba(255, 246, 224, 0.92)');
-  beamGradX.addColorStop(0.55, 'rgba(255, 248, 232, 0.36)');
-  beamGradX.addColorStop(1, 'rgba(255, 248, 232, 0)');
-  beamCtx.fillStyle = beamGradX;
-  beamCtx.fillRect(0, 0, 256, 256);
-  // Soft vertical edge feather so shafts have zero sharp borders
-  const beamMaskY = beamCtx.createLinearGradient(0, 0, 0, 256);
-  beamMaskY.addColorStop(0, 'rgba(0, 0, 0, 1)');
-  beamMaskY.addColorStop(0.24, 'rgba(0, 0, 0, 0)');
-  beamMaskY.addColorStop(0.76, 'rgba(0, 0, 0, 0)');
-  beamMaskY.addColorStop(1, 'rgba(0, 0, 0, 1)');
-  beamCtx.globalCompositeOperation = 'destination-out';
-  beamCtx.fillStyle = beamMaskY;
-  beamCtx.fillRect(0, 0, 256, 256);
-  beamCtx.globalCompositeOperation = 'source-over';
-  const beamTex = new THREE.CanvasTexture(beamCanvas);
-  beamTex.colorSpace = THREE.SRGBColorSpace;
-
-  const beamMat = new THREE.MeshBasicMaterial({
-    map: beamTex,
-    color: new THREE.Color('#fff2cf'),
-    transparent: true,
-    opacity: 0.1,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    side: THREE.DoubleSide,
+  // 10. CURATED TABLETOP STANDS, DESK MAT, PLANTS & ARTIFACTS (tabletop y = 0.78)
+  const TABLE_Y = 0.78;
+  const feltMatColor = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#23262d'),
+    roughness: 0.94,
+    metalness: 0.02,
+  });
+  const titaniumMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#4a4f5a'),
+    roughness: 0.34,
+    metalness: 0.76,
+  });
+  const terracottaMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#b66a4b'),
+    roughness: 0.78,
+    metalness: 0.02,
   });
 
-  const beamGroup = new THREE.Group();
-  const beamConfigs = [
-    { pos: [-0.85, 1.38, 0.28], rot: [0.34, 0.18, -0.44], size: [3.2, 1.15] },
-    { pos: [-0.92, 1.24, 0.62], rot: [-0.26, -0.14, -0.48], size: [2.95, 0.96] },
-  ];
-  for (const cfg of beamConfigs) {
-    const shaft = new THREE.Mesh(new THREE.PlaneGeometry(cfg.size[0], cfg.size[1]), beamMat);
-    shaft.position.set(cfg.pos[0], cfg.pos[1], cfg.pos[2]);
-    shaft.rotation.set(cfg.rot[0], cfg.rot[1], cfg.rot[2]);
-    beamGroup.add(shaft);
-  }
-  root.add(beamGroup);
+  // 10a. Wool Felt Extended Desk Mat under Keyboard & Logitech G203 Mouse
+  addShadowMesh(root, new THREE.BoxGeometry(0.82, 0.004, 0.36), feltMatColor, [
+    0.04,
+    TABLE_Y + 0.002,
+    0.21,
+  ]);
 
-  const [moteCanvas, moteCtx] = makeCanvas(64, 64);
-  const moteGrad = moteCtx.createRadialGradient(32, 32, 0, 32, 32, 32);
-  moteGrad.addColorStop(0, 'rgba(255, 250, 236, 1)');
-  moteGrad.addColorStop(0.35, 'rgba(255, 244, 214, 0.65)');
-  moteGrad.addColorStop(1, 'rgba(255, 244, 214, 0)');
-  moteCtx.fillStyle = moteGrad;
-  moteCtx.fillRect(0, 0, 64, 64);
-  const moteTex = new THREE.CanvasTexture(moteCanvas);
-  moteTex.colorSpace = THREE.SRGBColorSpace;
+  // 10b. MacBook Air Anodized Aluminum Riser Stand (center-back where old TV sat)
+  const laptopStandGrp = new THREE.Group();
+  laptopStandGrp.position.set(0.0, TABLE_Y, -0.22);
+  addShadowMesh(laptopStandGrp, new THREE.BoxGeometry(0.32, 0.008, 0.22), charcoalSteelMat, [0, 0.004, 0]);
+  addShadowMesh(laptopStandGrp, new THREE.BoxGeometry(0.034, 0.024, 0.17), titaniumMat, [-0.12, 0.018, 0]);
+  addShadowMesh(laptopStandGrp, new THREE.BoxGeometry(0.034, 0.024, 0.17), titaniumMat, [0.12, 0.018, 0]);
+  addShadowMesh(laptopStandGrp, new THREE.BoxGeometry(0.33, 0.007, 0.23), charcoalSteelMat, [0, 0.029, 0]);
+  root.add(laptopStandGrp);
 
-  const moteCount = 92;
-  const motePositions = new Float32Array(moteCount * 3);
-  const moteBasePositions = new Float32Array(moteCount * 3);
-  const motePhases = new Float32Array(moteCount);
-  let moteSeed = 919;
-  const moteRand = () => {
-    moteSeed = (moteSeed * 16807) % 2147483647;
-    return (moteSeed - 1) / 2147483646;
+  // 10c. iPhone 16 Clean Rear-Supported Stand (strictly behind phone screen, zero front obstruction)
+  const phoneStandGrp = new THREE.Group();
+  phoneStandGrp.position.set(0.41, TABLE_Y, 0.0);
+  phoneStandGrp.rotation.y = -0.26;
+  addShadowMesh(phoneStandGrp, new THREE.CylinderGeometry(0.044, 0.048, 0.009, 28), charcoalSteelMat, [
+    0,
+    0.0045,
+    -0.016,
+  ]);
+  // Rear spine & tilted cradle plate sit strictly behind z = -0.020 so nothing pierces front glass
+  addShadowMesh(phoneStandGrp, new THREE.BoxGeometry(0.018, 0.088, 0.01), titaniumMat, [0, 0.046, -0.032], [
+    -0.3,
+    0,
+    0,
+  ]);
+  addShadowMesh(
+    phoneStandGrp,
+    new THREE.BoxGeometry(0.046, 0.034, 0.006),
+    charcoalSteelMat,
+    [0, 0.068, -0.024],
+    [-0.3, 0, 0]
+  );
+  addShadowMesh(phoneStandGrp, new THREE.BoxGeometry(0.044, 0.007, 0.012), titaniumMat, [0, 0.011, 0.004]);
+  root.add(phoneStandGrp);
+
+  // 10d. PS5 DualSense Controller Cradle Dock Stand (moved to front-left spot)
+  const ctrlStandGrp = new THREE.Group();
+  ctrlStandGrp.position.set(-0.49, TABLE_Y, 0.21);
+  ctrlStandGrp.rotation.y = 0.24;
+  addShadowMesh(ctrlStandGrp, new THREE.CylinderGeometry(0.076, 0.082, 0.012, 28), charcoalSteelMat, [
+    0,
+    0.006,
+    0,
+  ]);
+  addShadowMesh(ctrlStandGrp, new THREE.BoxGeometry(0.106, 0.022, 0.042), titaniumMat, [0, 0.019, -0.004]);
+  addShadowMesh(ctrlStandGrp, new THREE.BoxGeometry(0.022, 0.028, 0.046), brushedBrassMat, [-0.052, 0.028, -0.004], [
+    0,
+    0,
+    -0.18,
+  ]);
+  addShadowMesh(ctrlStandGrp, new THREE.BoxGeometry(0.022, 0.028, 0.046), brushedBrassMat, [0.052, 0.028, -0.004], [
+    0,
+    0,
+    0.18,
+  ]);
+  root.add(ctrlStandGrp);
+
+  // 10e. Tabletop Plants (Larger Back-left Succulent Pot + Right-edge Botanical Planter)
+  const buildTablePlant = (
+    px: number,
+    pz: number,
+    potRadiusTop: number,
+    potHeight: number,
+    potMat: THREE.Material,
+    leafCount: number,
+    swayTarget?: THREE.Group
+  ) => {
+    const pGrp = new THREE.Group();
+    pGrp.position.set(px, TABLE_Y, pz);
+    addShadowMesh(pGrp, new THREE.CylinderGeometry(potRadiusTop, potRadiusTop * 0.78, potHeight, 24), potMat, [
+      0,
+      potHeight * 0.5,
+      0,
+    ]);
+    const soil = new THREE.Mesh(
+      new THREE.CylinderGeometry(potRadiusTop * 0.88, potRadiusTop * 0.88, 0.01, 20),
+      new THREE.MeshStandardMaterial({ color: '#382c22', roughness: 0.96 })
+    );
+    soil.position.y = potHeight - 0.004;
+    pGrp.add(soil);
+
+    const canopy = swayTarget ?? new THREE.Group();
+    canopy.position.y = potHeight;
+    for (let i = 0; i < leafCount; i++) {
+      const ring = i < leafCount * 0.55 ? 1 : 0.58;
+      const a = (i / (leafCount * 0.6)) * Math.PI * 2 + ring;
+      const leaf = new THREE.Mesh(
+        new THREE.SphereGeometry(0.028 * (0.7 + ring * 0.42), 10, 8),
+        i % 2 === 0 ? leafMatA : leafMatB
+      );
+      leaf.scale.set(0.68, 1.65, 0.24);
+      leaf.position.set(
+        Math.cos(a) * potRadiusTop * 0.52 * ring,
+        0.028 + (1 - ring) * 0.04,
+        Math.sin(a) * potRadiusTop * 0.52 * ring
+      );
+      leaf.rotation.set(Math.sin(a) * (0.45 + ring * 0.35), a, -Math.cos(a) * (0.45 + ring * 0.35));
+      leaf.castShadow = true;
+      canopy.add(leaf);
+    }
+    pGrp.add(canopy);
+    root.add(pGrp);
+    return canopy;
   };
-  for (let i = 0; i < moteCount; i++) {
-    const x = -2.0 + moteRand() * 2.85;
-    const y = 1.12 + moteRand() * 1.28;
-    const z = -0.25 + moteRand() * 1.45;
-    moteBasePositions[i * 3] = x;
-    moteBasePositions[i * 3 + 1] = y;
-    moteBasePositions[i * 3 + 2] = z;
-    motePositions[i * 3] = x;
-    motePositions[i * 3 + 1] = y;
-    motePositions[i * 3 + 2] = z;
-    motePhases[i] = moteRand() * Math.PI * 2;
-  }
-  const moteGeo = new THREE.BufferGeometry();
-  const moteAttr = new THREE.BufferAttribute(motePositions, 3);
-  moteGeo.setAttribute('position', moteAttr);
-  const moteMat = new THREE.PointsMaterial({
-    map: moteTex,
-    color: new THREE.Color('#fff3d1'),
-    size: 0.015,
-    transparent: true,
-    opacity: 0.42,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    sizeAttenuation: true,
-  });
-  const motePoints = new THREE.Points(moteGeo, moteMat);
-  root.add(motePoints);
+
+  const leftDeskPlantCanopy = new THREE.Group();
+  buildTablePlant(-0.86, -0.28, 0.064, 0.102, ceramicCreamMat, 16, leftDeskPlantCanopy);
+  const rightDeskPlantCanopy = new THREE.Group();
+  buildTablePlant(0.73, -0.02, 0.056, 0.092, terracottaMat, 14, rightDeskPlantCanopy);
+
+  // 10f. Collectible Anime Figures on Matte Collector Plinths (3 themed desk figures)
+  const buildAnimeFigurine = (
+    fx: number,
+    fz: number,
+    rotY: number,
+    variant: 'shinobi' | 'mecha' | 'neko'
+  ) => {
+    const figGrp = new THREE.Group();
+    figGrp.position.set(fx, TABLE_Y, fz);
+    figGrp.rotation.y = rotY;
+
+    const skinMat = new THREE.MeshStandardMaterial({ color: '#f3d4be', roughness: 0.58, metalness: 0.02 });
+    const plinthRingMat = new THREE.MeshStandardMaterial({ color: '#272a33', roughness: 0.45, metalness: 0.4 });
+    const baseRadius = variant === 'neko' ? 0.042 : 0.047;
+
+    // Two-stepped collector pedestal base
+    addShadowMesh(figGrp, new THREE.CylinderGeometry(baseRadius, baseRadius * 1.06, 0.01, 28), charcoalSteelMat, [
+      0,
+      0.005,
+      0,
+    ]);
+    addShadowMesh(figGrp, new THREE.CylinderGeometry(baseRadius * 0.8, baseRadius * 0.84, 0.004, 28), plinthRingMat, [
+      0,
+      0.012,
+      0,
+    ]);
+
+    if (variant === 'shinobi') {
+      const cloakMat = new THREE.MeshStandardMaterial({ color: '#1b1e29', roughness: 0.62, metalness: 0.15 });
+      const scarfMat = new THREE.MeshStandardMaterial({ color: '#c43a44', roughness: 0.55, metalness: 0.05 });
+      const hairMat = new THREE.MeshStandardMaterial({ color: '#11131a', roughness: 0.42, metalness: 0.25 });
+      const eyeGlowMat = new THREE.MeshStandardMaterial({
+        color: '#fde68a',
+        emissive: new THREE.Color('#f59e0b'),
+        emissiveIntensity: 0.9,
+        roughness: 0.25,
+      });
+
+      // Stance legs & cloak skirt
+      addShadowMesh(figGrp, new THREE.CylinderGeometry(0.01, 0.012, 0.046, 12), cloakMat, [-0.013, 0.036, 0.002], [
+        0,
+        0,
+        -0.08,
+      ]);
+      addShadowMesh(figGrp, new THREE.CylinderGeometry(0.01, 0.012, 0.046, 12), cloakMat, [0.013, 0.036, -0.002], [
+        0,
+        0,
+        0.08,
+      ]);
+      // Torso & armored tunic
+      addShadowMesh(figGrp, new THREE.CylinderGeometry(0.022, 0.028, 0.052, 16), cloakMat, [0, 0.078, 0]);
+      // Flowing crimson scarf & tail
+      addShadowMesh(figGrp, new THREE.TorusGeometry(0.021, 0.007, 10, 20), scarfMat, [0, 0.102, 0], [Math.PI / 2, 0, 0]);
+      addShadowMesh(figGrp, new THREE.BoxGeometry(0.018, 0.054, 0.006), scarfMat, [-0.022, 0.082, -0.022], [
+        0.35,
+        -0.25,
+        0.22,
+      ]);
+      // Arms
+      addShadowMesh(figGrp, new THREE.CapsuleGeometry(0.007, 0.028, 6, 10), cloakMat, [-0.026, 0.084, 0.004], [
+        -0.2,
+        0,
+        0.25,
+      ]);
+      addShadowMesh(figGrp, new THREE.CapsuleGeometry(0.007, 0.028, 6, 10), cloakMat, [0.026, 0.084, 0.004], [
+        -0.35,
+        0,
+        -0.25,
+      ]);
+      // Head + spiky swept anime hair + glowing eyes
+      addShadowMesh(figGrp, new THREE.SphereGeometry(0.024, 18, 16), skinMat, [0, 0.128, 0.002]);
+      addShadowMesh(figGrp, new THREE.SphereGeometry(0.0265, 16, 14, 0, Math.PI * 2, 0, Math.PI * 0.62), hairMat, [
+        0,
+        0.132,
+        -0.003,
+      ], [-0.25, 0, 0]);
+      addShadowMesh(figGrp, new THREE.ConeGeometry(0.009, 0.032, 6), hairMat, [-0.016, 0.148, -0.012], [-0.5, 0, 0.45]);
+      addShadowMesh(figGrp, new THREE.ConeGeometry(0.009, 0.034, 6), hairMat, [0.012, 0.151, -0.01], [-0.45, 0, -0.4]);
+      addShadowMesh(figGrp, new THREE.ConeGeometry(0.008, 0.026, 6), hairMat, [0, 0.142, 0.018], [0.95, 0, 0.12]);
+      addShadowMesh(figGrp, new THREE.BoxGeometry(0.007, 0.003, 0.003), eyeGlowMat, [-0.009, 0.126, 0.024]);
+      addShadowMesh(figGrp, new THREE.BoxGeometry(0.007, 0.003, 0.003), eyeGlowMat, [0.009, 0.126, 0.024]);
+      // Katana hilt strapped diagonally on back
+      addShadowMesh(figGrp, new THREE.CylinderGeometry(0.0028, 0.0028, 0.092, 8), titaniumMat, [0.004, 0.102, -0.024], [
+        0.15,
+        0,
+        -0.68,
+      ]);
+    } else if (variant === 'mecha') {
+      const armorWhiteMat = new THREE.MeshStandardMaterial({ color: '#e8eef5', roughness: 0.32, metalness: 0.25 });
+      const armorCobaltMat = new THREE.MeshStandardMaterial({ color: '#274690', roughness: 0.36, metalness: 0.32 });
+      const crestGoldMat = new THREE.MeshStandardMaterial({ color: '#e2b24a', roughness: 0.26, metalness: 0.85 });
+      const visorCyanMat = new THREE.MeshStandardMaterial({
+        color: '#7dd3fc',
+        emissive: new THREE.Color('#0ea5e9'),
+        emissiveIntensity: 1.0,
+        roughness: 0.2,
+      });
+
+      // Mecha armored legs & chest core
+      addShadowMesh(figGrp, new THREE.BoxGeometry(0.018, 0.056, 0.02), armorWhiteMat, [-0.014, 0.042, 0], [0, 0, -0.05]);
+      addShadowMesh(figGrp, new THREE.BoxGeometry(0.018, 0.056, 0.02), armorWhiteMat, [0.014, 0.042, 0], [0, 0, 0.05]);
+      addShadowMesh(figGrp, new THREE.BoxGeometry(0.046, 0.048, 0.03), armorCobaltMat, [0, 0.092, 0]);
+      addShadowMesh(figGrp, new THREE.BoxGeometry(0.04, 0.022, 0.032), armorWhiteMat, [0, 0.072, 0.002]);
+      // Flared shoulder wing pylons (classic anime mecha silhouette)
+      addShadowMesh(figGrp, new THREE.BoxGeometry(0.014, 0.048, 0.024), armorCobaltMat, [-0.031, 0.114, -0.002], [
+        -0.1,
+        0,
+        0.22,
+      ]);
+      addShadowMesh(figGrp, new THREE.BoxGeometry(0.014, 0.048, 0.024), armorCobaltMat, [0.031, 0.114, -0.002], [
+        -0.1,
+        0,
+        -0.22,
+      ]);
+      // Arms
+      addShadowMesh(figGrp, new THREE.BoxGeometry(0.014, 0.044, 0.016), armorWhiteMat, [-0.031, 0.078, 0.005], [
+        -0.18,
+        0,
+        0.14,
+      ]);
+      addShadowMesh(figGrp, new THREE.BoxGeometry(0.014, 0.044, 0.016), armorWhiteMat, [0.031, 0.078, 0.005], [
+        -0.25,
+        0,
+        -0.14,
+      ]);
+      // Helmet head + cyan visor slit + V-fin crest
+      addShadowMesh(figGrp, new THREE.BoxGeometry(0.032, 0.034, 0.034), armorWhiteMat, [0, 0.136, 0]);
+      addShadowMesh(figGrp, new THREE.BoxGeometry(0.022, 0.007, 0.004), visorCyanMat, [0, 0.136, 0.017]);
+      addShadowMesh(figGrp, new THREE.BoxGeometry(0.006, 0.03, 0.004), crestGoldMat, [-0.012, 0.156, 0.016], [
+        0,
+        0,
+        0.58,
+      ]);
+      addShadowMesh(figGrp, new THREE.BoxGeometry(0.006, 0.03, 0.004), crestGoldMat, [0.012, 0.156, 0.016], [
+        0,
+        0,
+        -0.58,
+      ]);
+    } else {
+      // Neko-headset chibi hoodie desk figure
+      const hoodieMat = new THREE.MeshStandardMaterial({ color: '#7c6fa6', roughness: 0.6, metalness: 0.04 });
+      const silverHairMat = new THREE.MeshStandardMaterial({ color: '#d8dee9', roughness: 0.38, metalness: 0.16 });
+      const pastelEarMat = new THREE.MeshStandardMaterial({ color: '#f472b6', roughness: 0.45, metalness: 0.1 });
+
+      addShadowMesh(figGrp, new THREE.CylinderGeometry(0.009, 0.011, 0.036, 12), charcoalSteelMat, [-0.011, 0.031, 0]);
+      addShadowMesh(figGrp, new THREE.CylinderGeometry(0.009, 0.011, 0.036, 12), charcoalSteelMat, [0.011, 0.031, 0]);
+      addShadowMesh(figGrp, new THREE.CylinderGeometry(0.02, 0.028, 0.046, 16), hoodieMat, [0, 0.068, 0]);
+      addShadowMesh(figGrp, new THREE.CapsuleGeometry(0.0065, 0.022, 6, 10), hoodieMat, [-0.023, 0.072, 0.005], [
+        -0.3,
+        0,
+        0.28,
+      ]);
+      addShadowMesh(figGrp, new THREE.CapsuleGeometry(0.0065, 0.022, 6, 10), hoodieMat, [0.023, 0.072, 0.005], [
+        -0.3,
+        0,
+        -0.28,
+      ]);
+      // Oversized chibi anime head + silver hair + bangs + glossy eyes + neko-ear headset
+      addShadowMesh(figGrp, new THREE.SphereGeometry(0.026, 18, 16), skinMat, [0, 0.114, 0.002]);
+      addShadowMesh(figGrp, new THREE.SphereGeometry(0.0285, 16, 14, 0, Math.PI * 2, 0, Math.PI * 0.64), silverHairMat, [
+        0,
+        0.117,
+        -0.002,
+      ], [-0.15, 0, 0]);
+      addShadowMesh(figGrp, new THREE.ConeGeometry(0.0075, 0.022, 6), silverHairMat, [-0.011, 0.129, 0.019], [
+        0.95,
+        0,
+        0.22,
+      ]);
+      addShadowMesh(figGrp, new THREE.ConeGeometry(0.0075, 0.022, 6), silverHairMat, [0.011, 0.129, 0.019], [
+        0.95,
+        0,
+        -0.22,
+      ]);
+      const chibiEyeMat = new THREE.MeshStandardMaterial({
+        color: '#a855f7',
+        emissive: new THREE.Color('#7e22ce'),
+        emissiveIntensity: 0.75,
+        roughness: 0.2,
+      });
+      addShadowMesh(figGrp, new THREE.BoxGeometry(0.006, 0.005, 0.003), chibiEyeMat, [-0.009, 0.112, 0.026]);
+      addShadowMesh(figGrp, new THREE.BoxGeometry(0.006, 0.005, 0.003), chibiEyeMat, [0.009, 0.112, 0.026]);
+      addShadowMesh(figGrp, new THREE.TorusGeometry(0.029, 0.004, 8, 20, Math.PI), charcoalSteelMat, [0, 0.117, 0]);
+      addShadowMesh(figGrp, new THREE.ConeGeometry(0.0085, 0.018, 4), pastelEarMat, [-0.021, 0.145, 0.002], [
+        0,
+        0,
+        0.34,
+      ]);
+      addShadowMesh(figGrp, new THREE.ConeGeometry(0.0085, 0.018, 4), pastelEarMat, [0.021, 0.145, 0.002], [
+        0,
+        0,
+        -0.34,
+      ]);
+    }
+
+    root.add(figGrp);
+    return figGrp;
+  };
+
+  buildAnimeFigurine(-0.86, 0.02, 0.42, 'shinobi');
+  buildAnimeFigurine(0.86, 0.08, -0.48, 'mecha');
+  buildAnimeFigurine(-0.68, -0.01, 0.3, 'neko');
+
+  // 10g. Matte Stoneware Coffee Mug on Walnut Coaster (far left-front corner)
+  const mugGrp = new THREE.Group();
+  mugGrp.position.set(-0.81, TABLE_Y, 0.29);
+  addShadowMesh(mugGrp, new THREE.CylinderGeometry(0.052, 0.052, 0.006, 24), walnutMat, [0, 0.003, 0]);
+  addShadowMesh(mugGrp, new THREE.CylinderGeometry(0.039, 0.036, 0.084, 24), ceramicCreamMat, [0, 0.048, 0]);
+  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.02, 0.0048, 10, 20, Math.PI), ceramicCreamMat);
+  handle.rotation.z = -Math.PI / 2;
+  handle.position.set(0.038, 0.05, 0);
+  handle.castShadow = true;
+  mugGrp.add(handle);
+  const espresso = new THREE.Mesh(
+    new THREE.CircleGeometry(0.034, 20),
+    new THREE.MeshStandardMaterial({ color: '#2b1b12', roughness: 0.22, metalness: 0.05 })
+  );
+  espresso.rotation.x = -Math.PI / 2;
+  espresso.position.y = 0.086;
+  mugGrp.add(espresso);
+  root.add(mugGrp);
+
+  // 10h. EDC Walnut Valet Catchall Tray & Wireless Earbuds Case (mid-left front edge)
+  const edcGrp = new THREE.Group();
+  edcGrp.position.set(-0.82, TABLE_Y, 0.15);
+  edcGrp.rotation.y = 0.18;
+  addShadowMesh(edcGrp, new THREE.BoxGeometry(0.11, 0.01, 0.072), walnutMat, [0, 0.005, 0]);
+  addShadowMesh(edcGrp, new THREE.BoxGeometry(0.096, 0.004, 0.058), feltMatColor, [0, 0.011, 0]);
+  addShadowMesh(edcGrp, new THREE.BoxGeometry(0.042, 0.022, 0.028), ceramicCreamMat, [-0.02, 0.023, 0], [0, 0.2, 0]);
+  addShadowMesh(edcGrp, new THREE.CylinderGeometry(0.012, 0.012, 0.008, 16), brushedBrassMat, [0.024, 0.017, 0.004]);
+  root.add(edcGrp);
+
+  // 10i. Brushed Brass Kinetic Octahedron Prism Sculpture (left mid-back desk artifact)
+  addShadowMesh(root, new THREE.BoxGeometry(0.074, 0.016, 0.074), charcoalSteelMat, [
+    -0.75,
+    TABLE_Y + 0.008,
+    -0.13,
+  ]);
+  const brassPrism = addShadowMesh(
+    root,
+    new THREE.OctahedronGeometry(0.036, 0),
+    brushedBrassMat,
+    [-0.75, TABLE_Y + 0.056, -0.13],
+    [0.35, 0.6, 0.2]
+  );
+
+  // 10j. Desktop Hi-Fi Studio DAC / Headphone Amp Box (right-mid desk beside iPhone & ECHO)
+  const dacGrp = new THREE.Group();
+  dacGrp.position.set(0.56, TABLE_Y, 0.0);
+  dacGrp.rotation.y = -0.16;
+  addShadowMesh(dacGrp, new THREE.BoxGeometry(0.105, 0.028, 0.072), charcoalSteelMat, [0, 0.014, 0]);
+  addShadowMesh(dacGrp, new THREE.CylinderGeometry(0.012, 0.013, 0.014, 24), brushedBrassMat, [0.026, 0.015, 0.038], [
+    Math.PI / 2,
+    0,
+    0,
+  ]);
+  addShadowMesh(
+    dacGrp,
+    new THREE.BoxGeometry(0.024, 0.004, 0.003),
+    new THREE.MeshStandardMaterial({
+      color: '#38bdf8',
+      emissive: new THREE.Color('#0ea5e9'),
+      emissiveIntensity: 0.85,
+    }),
+    [-0.026, 0.015, 0.037]
+  );
+  root.add(dacGrp);
+
+  // 10k. Stacked Hardcover Monographs + Brass Paperweight Sphere (behind right-edge Mecha Figure, beside Globe)
+  const stackGrp = new THREE.Group();
+  stackGrp.position.set(0.88, TABLE_Y, -0.05);
+  stackGrp.rotation.y = -0.22;
+  addShadowMesh(
+    stackGrp,
+    new THREE.BoxGeometry(0.135, 0.016, 0.095),
+    new THREE.MeshStandardMaterial({ color: '#2b394a', roughness: 0.78 }),
+    [0, 0.008, 0]
+  );
+  addShadowMesh(
+    stackGrp,
+    new THREE.BoxGeometry(0.122, 0.014, 0.086),
+    new THREE.MeshStandardMaterial({ color: '#7b4f3a', roughness: 0.78 }),
+    [0.004, 0.023, 0],
+    [0, 0.14, 0]
+  );
+  addShadowMesh(stackGrp, new THREE.SphereGeometry(0.014, 16, 14), brushedBrassMat, [0.022, 0.044, 0.01]);
+  root.add(stackGrp);
+
+  // 10l. Machined Pen Holder + Stylus Pens next to Notebook
+  const penCupGrp = new THREE.Group();
+  penCupGrp.position.set(0.88, TABLE_Y, 0.25);
+  addShadowMesh(penCupGrp, new THREE.CylinderGeometry(0.032, 0.03, 0.086, 24), charcoalSteelMat, [0, 0.043, 0]);
+  addShadowMesh(penCupGrp, new THREE.CylinderGeometry(0.0035, 0.0035, 0.125, 10), brushedBrassMat, [-0.008, 0.076, 0.005], [
+    0.16,
+    0,
+    0.2,
+  ]);
+  addShadowMesh(penCupGrp, new THREE.CylinderGeometry(0.004, 0.004, 0.132, 10), titaniumMat, [0.009, 0.078, -0.004], [
+    -0.14,
+    0,
+    -0.18,
+  ]);
+  root.add(penCupGrp);
 
   const updateAmbient = (elapsedSec: number, lampRamp: number, entranceActivity = 0) => {
     const now = new Date();
@@ -938,37 +1295,24 @@ export function buildStudioRoomProps(tex: StudioRoomTextures): StudioRoomPropsHa
     minuteHandPivot.rotation.z = -(min / 60) * Math.PI * 2;
     hourHandPivot.rotation.z = -(hr / 12) * Math.PI * 2;
 
-    // Gentle organic air-current sway on floor plant canopy (< 0.6 deg)
+    // Gentle organic air-current sway across floor & tabletop plant canopies
     plantCanopyGroup.rotation.z = Math.sin(elapsedSec * 0.72) * 0.01;
     plantCanopyGroup.rotation.x = Math.cos(elapsedSec * 0.56) * 0.007;
+    leftDeskPlantCanopy.rotation.z = Math.sin(elapsedSec * 0.9 + 0.8) * 0.014;
+    rightDeskPlantCanopy.rotation.z = Math.cos(elapsedSec * 0.82 + 1.4) * 0.014;
 
-    // Warm studio lamp swells softly as camera approaches desk
+    // Smooth quiet kinetic turn on brass desk prism artifact
+    brassPrism.rotation.y = 0.6 + elapsedSec * 0.22;
+
+    // Warm studio lamp + cool OLED TV wall-wash bias glow swell softly as camera settles
     const clampedRamp = Math.max(0, Math.min(1, lampRamp));
     shadeMat.emissiveIntensity = 0.12 + clampedRamp * 0.16;
     warmLamp.intensity = 0.6 + clampedRamp * 0.85;
-
-    // Sunbeams & sunlit dust motes shimmer during the fly-in glide, then dissolve cleanly on landing
-    const activity = Math.max(0, Math.min(1, entranceActivity));
-    beamMat.opacity = 0.014 + activity * 0.13 + (activity > 0.01 ? Math.sin(elapsedSec * 1.1) * 0.008 : 0);
-    moteMat.opacity = activity * 0.44;
-
-    const posArr = moteAttr.array as Float32Array;
-    for (let i = 0; i < moteCount; i++) {
-      const ph = motePhases[i];
-      const idx = i * 3;
-      posArr[idx] = moteBasePositions[idx] + Math.sin(elapsedSec * 0.34 + ph) * 0.045;
-      posArr[idx + 1] = moteBasePositions[idx + 1] + Math.cos(elapsedSec * 0.27 + ph * 1.3) * 0.035;
-      posArr[idx + 2] = moteBasePositions[idx + 2] + Math.sin(elapsedSec * 0.3 + ph * 0.7) * 0.04;
-    }
-    moteAttr.needsUpdate = true;
+    tvBiasLight.intensity = 0.18 + clampedRamp * 0.65 + Math.max(0, entranceActivity) * 0.25;
   };
 
   const dispose = () => {
-    beamTex.dispose();
-    beamMat.dispose();
-    moteTex.dispose();
-    moteGeo.dispose();
-    moteMat.dispose();
+    // Textures managed by caller studioTextures cleanup
   };
 
   // Seed initial hand angle & lamp glow right before first render

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React from 'react';
 import CurvedLensCarousel, { LensSlide } from '../CurvedLensCarousel';
 
 interface ProjectsPanelProps {
@@ -98,32 +98,27 @@ export const PROJECTS_DATA: ProjectData[] = [
   },
 ];
 
+const PROJECT_SLIDES: LensSlide[] = PROJECTS_DATA.map((proj) => ({
+  title: proj.title,
+  kicker: proj.kicker,
+  caption: proj.caption,
+  image: proj.image,
+  alt: proj.title,
+  githubUrl: proj.githubUrl,
+  liveUrl: proj.liveUrl,
+  stack: proj.stack,
+}));
+
 export const ProjectsPanel: React.FC<ProjectsPanelProps> = () => {
-  const [, setActiveIndex] = useState(0);
-
-  const slides: LensSlide[] = useMemo(() => {
-    return PROJECTS_DATA.map((proj) => ({
-      title: proj.title,
-      kicker: proj.kicker,
-      caption: proj.caption,
-      image: proj.image,
-      alt: proj.title,
-      githubUrl: proj.githubUrl,
-      liveUrl: proj.liveUrl,
-      stack: proj.stack,
-    }));
-  }, []);
-
   return (
     <div className="relative w-full h-full flex flex-col items-center justify-center select-none pointer-events-auto bg-[#0a0a0a] overflow-hidden">
       <CurvedLensCarousel
-        slides={slides}
+        slides={PROJECT_SLIDES}
         bend={0.55}
         background="#0a0a0a"
         ink="#ffffff"
         height="100%"
         label="Projects"
-        onChange={(idx) => setActiveIndex(idx)}
       />
     </div>
   );

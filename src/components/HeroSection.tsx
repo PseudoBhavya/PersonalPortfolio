@@ -2,12 +2,14 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowRight, Mail } from 'lucide-react';
+import { Mail } from 'lucide-react';
 import { PullCord } from './PullCord';
 import { GithubIcon } from './icons/GithubIcon';
 import { LinkedinIcon } from './icons/LinkedinIcon';
 import { InstagramIcon } from './icons/InstagramIcon';
 import { UiverseButton } from './ui/UiverseButton';
+import { playSoftClickSound } from '@/lib/utils';
+import { startDeskPreload } from '@/lib/deskPreloader';
 
 interface HeroSectionProps {
   onEnterWorkspace?: () => void;
@@ -61,34 +63,33 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onEnterWorkspace }) =>
   // Multilingual name state (cycles every ~1.8s)
   const [nameIndex, setNameIndex] = useState(0);
 
-  // Press & Hold charge state
-  const [holdProgress, setHoldProgress] = useState(0);
-  const [isHolding, setIsHolding] = useState(false);
   const [isTriggered, setIsTriggered] = useState(false);
 
-  const holdTimerRef = useRef<NodeJS.Timeout | null>(null);
+  // Preload all 3D desk GLBs and textures immediately when the landing page mounts
+  useEffect(() => {
+    startDeskPreload();
+  }, []);
 
-  // Video refs to ensure smooth continuous playback
+  // Video refs so only the active background stream downloads and decodes
   const skyVideoRef = useRef<HTMLVideoElement | null>(null);
   const darkVideoRef = useRef<HTMLVideoElement | null>(null);
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
+    const timer = setTimeout(() => {
       const search = window.location.search;
       if (search.includes('theme=night') || search.includes('mode=night')) {
         setTheme('night');
       }
-    }
+    }, 0);
+    return () => clearTimeout(timer);
   }, []);
 
   useEffect(() => {
-    if (skyVideoRef.current) {
-      skyVideoRef.current.play().catch(() => {});
-    }
-    if (darkVideoRef.current) {
-      darkVideoRef.current.play().catch(() => {});
-    }
-  }, []);
+    const activeVideo = theme === 'day' ? skyVideoRef.current : darkVideoRef.current;
+    const inactiveVideo = theme === 'day' ? darkVideoRef.current : skyVideoRef.current;
+    inactiveVideo?.pause();
+    activeVideo?.play().catch(() => {});
+  }, [theme]);
 
   // Real-time clock state (ticking every second)
   const [timeStr, setTimeStr] = useState<string>('');
@@ -119,11 +120,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onEnterWorkspace }) =>
   }, []);
 
   const handleNextLanguage = () => {
-    try {
-      const audio = new Audio('/assets/sounds/click-soft.mp3');
-      audio.volume = 0.35;
-      audio.play().catch(() => {});
-    } catch {}
+    playSoftClickSound(0.35);
     setNameIndex((prev) => (prev + 1) % NAME_TRANSLATIONS.length);
   };
 
@@ -131,58 +128,11 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onEnterWorkspace }) =>
     setTheme((prev) => (prev === 'day' ? 'night' : 'day'));
   };
 
-  const playClickAudio = () => {
-    try {
-      const audio = new Audio('/assets/sounds/click-soft.mp3');
-      audio.volume = 0.4;
-      audio.play().catch(() => {});
-    } catch {}
-  };
-
-  // Hold or tap to enter
-  const handleHoldStart = () => {
-    if (isTriggered) return;
-    setIsHolding(true);
-    playClickAudio();
-
-    const startTime = Date.now();
-    const duration = 650; // Snappy 0.65s hold
-
-    if (holdTimerRef.current) clearInterval(holdTimerRef.current);
-    holdTimerRef.current = setInterval(() => {
-      const elapsed = Date.now() - startTime;
-      const p = Math.min(100, (elapsed / duration) * 100);
-      setHoldProgress(p);
-
-      if (p >= 100) {
-        if (holdTimerRef.current) clearInterval(holdTimerRef.current);
-        holdTimerRef.current = null;
-        setIsTriggered(true);
-        setTimeout(() => {
-          onEnterWorkspace?.();
-        }, 180);
-      }
-    }, 20);
-  };
-
-  const handleHoldEnd = () => {
-    if (isTriggered) return;
-    setIsHolding(false);
-    if (holdTimerRef.current) {
-      clearInterval(holdTimerRef.current);
-      holdTimerRef.current = null;
-    }
-    // If released before 100%, check if it was a quick tap
-    if (holdProgress < 100) {
-      setHoldProgress(0);
-    }
-  };
-
   // Direct quick tap/click handler
   const handleClick = () => {
     if (isTriggered) return;
     setIsTriggered(true);
-    playClickAudio();
+    playSoftClickSound(0.4);
     setTimeout(() => {
       onEnterWorkspace?.();
     }, 180);
@@ -209,11 +159,11 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onEnterWorkspace }) =>
         <video
           ref={skyVideoRef}
           src="/videos/SkyBG.mp4"
-          autoPlay
+          autoPlay={theme === 'day'}
           loop
           muted
           playsInline
-          preload="auto"
+          preload={theme === 'day' ? 'auto' : 'metadata'}
           className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-700 ease-in-out ${
             theme === 'day' ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'
           }`}
@@ -223,11 +173,11 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onEnterWorkspace }) =>
         <video
           ref={darkVideoRef}
           src="/videos/DarkBG.mp4"
-          autoPlay
+          autoPlay={theme === 'night'}
           loop
           muted
           playsInline
-          preload="auto"
+          preload={theme === 'night' ? 'auto' : 'metadata'}
           className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-700 ease-in-out ${
             theme === 'night' ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'
           }`}

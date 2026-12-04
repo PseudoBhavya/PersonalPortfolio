@@ -74,56 +74,55 @@ function quadBezier3(
 }
 
 /**
- * Exact high-angle studio overview pose matching the opening frame of the
- * reference recording and screenshot (rear wall prints, wood slats, shelf, clock,
- * side window, corner plant, floor lamp, right credenza, and rug-framed desk).
+ * High-angle studio overview pose strictly inside the room perimeter showing rear prints,
+ * wood slats, wall TV, shelf, clock, window, corner plant, floor lamp, and rug-framed desk.
  */
 export function getOverviewCameraPose(aspect: number): CameraPose {
   const safeAspect = Math.max(aspect, 0.42);
-  const distScale = aspect < 1.48 ? Math.min(1.48 / safeAspect, 1.32) : 1;
+  const distScale = aspect < 1.48 ? Math.min(1.48 / safeAspect, 1.15) : 1;
   const mobileFovBoost = aspect < 0.9 ? (0.9 - safeAspect) * 28 : 0;
   return {
-    position: new THREE.Vector3(0, 3.22 * (0.94 + 0.06 * distScale), Math.min(3.34 * distScale, 3.95)),
-    target: new THREE.Vector3(0, 0.94, 0.14),
-    fov: 43 + mobileFovBoost,
+    position: new THREE.Vector3(0, 2.48 * (0.96 + 0.04 * distScale), Math.min(2.64 * distScale, 2.68)),
+    target: new THREE.Vector3(0, 1.02, -0.10),
+    fov: 43.5 + mobileFovBoost,
   };
 }
 
 /**
- * Settled front-facing desk hero pose where all 11 desk objects fill the frame
- * comfortably with zero clutter, matching the stopped end frame of the recording.
+ * Settled studio framing matching Screenshot 4 so the entire desk, wall-mounted OLED TV,
+ * speakers, props, and surrounding studio room remain cleanly visible without zooming out of the room.
  */
 export function getDeskHeroCameraPose(aspect: number): CameraPose {
   const safeAspect = Math.max(aspect, 0.42);
-  const distScale = aspect < 1.48 ? Math.min(1.48 / safeAspect, 2.35) : 1;
-  const mobileFovBoost = aspect < 0.9 ? (0.9 - safeAspect) * 32 : 0;
+  const distScale = aspect < 1.48 ? Math.min(1.48 / safeAspect, 1.24) : 1;
+  const mobileFovBoost = aspect < 0.9 ? (0.9 - safeAspect) * 30 : 0;
   return {
     position: new THREE.Vector3(
       0,
-      1.56 * (0.95 + 0.05 * distScale),
-      Math.min(1.58 * distScale, 3.68)
+      1.74 * (0.95 + 0.05 * distScale),
+      Math.min(2.22 * distScale, 2.62)
     ),
-    target: new THREE.Vector3(0, 0.86, 0.05),
-    fov: 41.2 + mobileFovBoost,
+    target: new THREE.Vector3(0, 0.97, -0.06),
+    fov: 42.2 + mobileFovBoost,
   };
 }
 
-const TOTAL_ENTRANCE_DURATION = 3.25; // seconds
-const HOLD_FRACTION = 0.11; // ~0.35s establish on overview angle
-const APPROACH_FRACTION = 0.74; // ~2.05s curved zoom-in toward desk
+const TOTAL_ENTRANCE_DURATION = 3.0; // seconds
+const HOLD_FRACTION = 0.08;
+const APPROACH_FRACTION = 0.74;
 const RESET_GLIDE_DURATION = 0.65; // seconds for smooth 'R' camera reset
 
 /**
- * Computes a warm specular highlight bell [0..1] passing left-to-right across
- * desk objects as the camera approaches and settles onto the tabletop.
+ * Clean non-glitter architectural arrival settle curve [0..1] staggered softly
+ * left-to-right across objects so props seat gently onto their stands and desk mat.
  */
 export function getObjectEntranceGleam(worldX: number, entranceProgress: number): number {
-  if (entranceProgress <= 0.34 || entranceProgress >= 0.96) return 0;
-  const sweepT = clamp01((entranceProgress - 0.36) / 0.56);
-  const sweepX = THREE.MathUtils.lerp(-1.15, 1.2, easeInOutCubic(sweepT));
-  const dist = Math.abs(worldX - sweepX);
-  if (dist > 0.36) return 0;
-  return Math.cos((dist / 0.36) * (Math.PI * 0.5)) ** 2;
+  if (entranceProgress <= 0.18 || entranceProgress >= 0.96) return 0;
+  const normX = clamp01((worldX + 0.95) / 1.9);
+  const startP = 0.22 + normX * 0.34;
+  const local = clamp01((entranceProgress - startP) / 0.36);
+  // Subtle settling curve peaking mid-motion and landing cleanly at zero
+  return Math.sin(local * Math.PI) * (1 - local * 0.35);
 }
 
 /**
@@ -268,7 +267,7 @@ export class DeskEntranceController {
         hintOpacity: 0,
         fxActivity: 0.42,
         vignetteOpacity: 0.32,
-        exposure: 0.96,
+        exposure: 0.86,
         frameGuideScale: 1.045,
         sweepLightX: -1.3,
         sweepLightIntensity: 0,
@@ -286,7 +285,7 @@ export class DeskEntranceController {
         hintOpacity: 1,
         fxActivity: 0,
         vignetteOpacity: 0,
-        exposure: 1.06,
+        exposure: 0.93,
         frameGuideScale: 1.0,
         sweepLightX: 1.3,
         sweepLightIntensity: 0,
@@ -320,7 +319,7 @@ export class DeskEntranceController {
           hintOpacity: 1,
           fxActivity: 0,
           vignetteOpacity: 0,
-          exposure: 1.06,
+          exposure: 0.93,
           frameGuideScale: 1.0,
           sweepLightX: 1.3,
           sweepLightIntensity: 0,
@@ -336,7 +335,7 @@ export class DeskEntranceController {
         hintOpacity: 1,
         fxActivity: 0,
         vignetteOpacity: 0,
-        exposure: 1.06,
+        exposure: 0.93,
         frameGuideScale: 1.0,
         sweepLightX: 1.3,
         sweepLightIntensity: 0,
@@ -383,12 +382,12 @@ export class DeskEntranceController {
     const fxBell = Math.sin(clamp01((p - 0.04) / 0.9) * Math.PI);
     const fxActivity = clamp01(0.4 * (1 - p) + fxBell * 0.9);
     const vignetteOpacity = 0.32 * (1 - easeOutCubic(p / 0.88));
-    const exposure = THREE.MathUtils.lerp(0.96, 1.06, easeInOutCubic(p / 0.85));
+    const exposure = THREE.MathUtils.lerp(0.86, 0.93, easeInOutCubic(p / 0.85));
     const frameGuideScale = THREE.MathUtils.lerp(1.045, 0.992, easeOutCubic(p / 0.92));
 
     const sweepT = clamp01((p - 0.28) / 0.64);
     const sweepLightX = THREE.MathUtils.lerp(-1.25, 1.25, easeInOutCubic(sweepT));
-    const sweepLightIntensity = p > 0.25 && p < 0.95 ? Math.sin(sweepT * Math.PI) * 1.45 : 0;
+    const sweepLightIntensity = 0; // Gold glitter sweep removed cleanly
 
     if (p >= 1) {
       camera.position.copy(this.endPos);
@@ -406,7 +405,7 @@ export class DeskEntranceController {
         hintOpacity: 1,
         fxActivity: 0,
         vignetteOpacity: 0,
-        exposure: 1.06,
+        exposure: 0.93,
         frameGuideScale: 1.0,
         sweepLightX: 1.3,
         sweepLightIntensity: 0,

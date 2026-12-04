@@ -720,7 +720,6 @@ export function NowPlaying({
   glassEffect = true,
   compact = true,
   onTrackChange,
-  onClose,
   className,
 }: NowPlayingProps) {
   const list = tracks.length > 0 ? tracks : DEFAULT_TRACKS;
@@ -751,11 +750,14 @@ export function NowPlaying({
   const clockRef = React.useRef(0);
 
   const listRef = React.useRef(list);
-  listRef.current = list;
   const trackIndexRef = React.useRef(trackIndex);
-  trackIndexRef.current = trackIndex;
   const onTrackChangeRef = React.useRef(onTrackChange);
-  onTrackChangeRef.current = onTrackChange;
+
+  React.useEffect(() => {
+    listRef.current = list;
+    trackIndexRef.current = trackIndex;
+    onTrackChangeRef.current = onTrackChange;
+  }, [list, trackIndex, onTrackChange]);
 
   // Sync external playing state
   React.useEffect(() => {

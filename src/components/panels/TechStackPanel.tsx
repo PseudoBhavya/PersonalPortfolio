@@ -212,7 +212,6 @@ export const TechStackPanel: React.FC<TechStackPanelProps> = () => {
     });
   }, []);
 
-  const currentCategory = CATEGORIES[currentCategoryIndex];
   const displayCategory = CATEGORIES[displayCategoryIndex];
 
   // Party Popper Confetti Cannon System
@@ -364,7 +363,10 @@ export const TechStackPanel: React.FC<TechStackPanelProps> = () => {
       return nextIndex;
     });
   }, [firePartyPoppers]);
-  handleScoreRef.current = handleScore;
+
+  useEffect(() => {
+    handleScoreRef.current = handleScore;
+  }, [handleScore]);
 
   // Cleanup timers and animation frame on unmount
   useEffect(() => {

@@ -33,10 +33,13 @@ interface AudioContextValue {
   selectedIndex: number;
   isPlaying: boolean;
   hasStarted: boolean;
+  isMuted: boolean;
   playGenre: (genre: string, index?: number) => void;
   togglePlay: () => void;
   pause: () => void;
   resume: () => void;
+  setMuted: (muted: boolean) => void;
+  toggleMute: () => void;
 }
 
 const AudioContext = createContext<AudioContextValue | null>(null);
@@ -48,12 +51,15 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
   const [selectedIndex, setSelectedIndex] = useState<number>(1);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [hasStarted, setHasStarted] = useState<boolean>(false);
+  const [isMuted, setIsMutedState] = useState<boolean>(false);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const mutedRef = useRef<boolean>(false);
 
   const stopCurrentAudio = useCallback(() => {
     if (audioRef.current) {
       audioRef.current.pause();
+      audioRef.current.currentTime = 0;
       audioRef.current = null;
     }
   }, []);
@@ -65,6 +71,7 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
       const audio = new Audio(trackUrl);
       audio.loop = true;
       audio.volume = 0.55;
+      audio.muted = mutedRef.current;
       audioRef.current = audio;
 
       setCurrentGenre(genre);
@@ -119,11 +126,23 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const resume = useCallback(() => {
     if (audioRef.current && !isPlaying) {
-      audioRef.current.play().then(() => setIsPlaying(true)).catch(() => {});
+      audioRef.current.play().then(() => setIsPlaying(true)).catch(() => { });
     } else if (!audioRef.current) {
       playGenre(currentGenre, selectedIndex);
     }
   }, [isPlaying, currentGenre, selectedIndex, playGenre]);
+
+  const setMuted = useCallback((muted: boolean) => {
+    mutedRef.current = muted;
+    setIsMutedState(muted);
+    if (audioRef.current) {
+      audioRef.current.muted = muted;
+    }
+  }, []);
+
+  const toggleMute = useCallback(() => {
+    setMuted(!mutedRef.current);
+  }, [setMuted]);
 
   useEffect(() => {
     return () => {
@@ -139,10 +158,13 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
         selectedIndex,
         isPlaying,
         hasStarted,
+        isMuted,
         playGenre,
         togglePlay,
         pause,
         resume,
+        setMuted,
+        toggleMute,
       }}
     >
       {children}

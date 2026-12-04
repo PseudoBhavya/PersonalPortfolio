@@ -1,15 +1,14 @@
 'use client';
 
 import React from 'react';
-import { X } from 'lucide-react';
 import OptionWheel from '../OptionWheel';
 import { useAudio, AUDIO_GENRES } from '@/context/AudioContext';
 
 interface AmbientSoundPanelProps {
-  onClose: () => void;
+  onClose?: () => void;
 }
 
-export const AmbientSoundPanel: React.FC<AmbientSoundPanelProps> = ({ onClose }) => {
+export const AmbientSoundPanel: React.FC<AmbientSoundPanelProps> = () => {
   const { selectedIndex, playGenre } = useAudio();
 
   const handleSelectGenre = (index: number, item: string) => {
