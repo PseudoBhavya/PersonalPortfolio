@@ -36,6 +36,12 @@ export const AboutPanel: React.FC<AboutPanelProps> = () => {
     onLinkClick,
     onPinkPantherSingleClick,
     onPinkPantherTripleClick,
+    onFootballClick,
+    onIntroStart,
+    onIntroChapterChange,
+    onIntroEnd,
+    footballCount,
+    footballHintVisible,
     setIntroClickHook,
   } = useCharacterInteractionController();
 
@@ -56,7 +62,10 @@ export const AboutPanel: React.FC<AboutPanelProps> = () => {
         snapshotRef={snapshotRef}
         onSingleClick={onPinkPantherSingleClick}
         onTripleClick={onPinkPantherTripleClick}
+        onFootballClick={onFootballClick}
         onCursorActivity={onCursorActivity}
+        footballCount={footballCount}
+        footballHintVisible={footballHintVisible}
       />
 
       {/* Soft Scrim so Left Conversation Column Always Reads Cleanly Over Desktop & Mobile */}
@@ -79,13 +88,18 @@ export const AboutPanel: React.FC<AboutPanelProps> = () => {
 
       {/* Outer wrapper uses pointer-events-none so right-side Pink Panther clicks pass through */}
       <div className="relative z-10 w-full h-full flex items-end lg:items-center justify-start pointer-events-none px-5 pt-5 pb-16 sm:p-10 md:p-14 lg:p-16">
-        <div className="w-full max-w-[460px] sm:max-w-[490px] h-[54vh] lg:h-[600px] lg:max-h-[82vh] flex flex-col pointer-events-auto">
+        <div className="w-full max-w-[480px] sm:max-w-[520px] h-[52vh] lg:h-[640px] lg:max-h-[85vh] flex flex-col pointer-events-auto">
           {mode === 'intro' ? (
             <IntroductionExperience
               registerLookTarget={registerLookTarget}
               setIntroClickHook={setIntroClickHook}
-              onExit={() => setMode('chat')}
-              onStartIntroNod={() => onAIResponseArrived('proud')}
+              onExit={() => {
+                onIntroEnd();
+                setMode('chat');
+              }}
+              onStartIntroNod={onIntroStart}
+              onChapterChange={onIntroChapterChange}
+              onIntroEnd={onIntroEnd}
               onStartSpeaking={onStartSpeaking}
               onStopSpeaking={onStopSpeaking}
               onSpeechEnergy={setSpeechEnergy}

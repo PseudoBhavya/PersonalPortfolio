@@ -22,6 +22,8 @@ interface IntroductionExperienceProps {
   setIntroClickHook: (handler: (() => void) | null) => void;
   onExit: () => void;
   onStartIntroNod: () => void;
+  onChapterChange?: (chapterId: string) => void;
+  onIntroEnd?: () => void;
   onStartSpeaking: () => void;
   onStopSpeaking: () => void;
   onSpeechEnergy: (energy: number) => void;
@@ -40,6 +42,8 @@ export const IntroductionExperience: React.FC<IntroductionExperienceProps> = ({
   setIntroClickHook,
   onExit,
   onStartIntroNod,
+  onChapterChange,
+  onIntroEnd,
   onStartSpeaking,
   onStopSpeaking,
   onSpeechEnergy,
@@ -87,11 +91,12 @@ export const IntroductionExperience: React.FC<IntroductionExperienceProps> = ({
   useEffect(() => {
     registerLookTarget('projectPanel', projectPanelRef.current);
     registerLookTarget('projectLinks', projectLinksRef.current);
+    onChapterChange?.(chapter.id);
     return () => {
       registerLookTarget('projectPanel', null);
       registerLookTarget('projectLinks', null);
     };
-  }, [chapterIndex, registerLookTarget]);
+  }, [chapter.id, chapterIndex, onChapterChange, registerLookTarget]);
 
   // Expose interactive hook if visitor clicks Pink Panther while tour is running
   useEffect(() => {
@@ -132,12 +137,12 @@ export const IntroductionExperience: React.FC<IntroductionExperienceProps> = ({
       if (prev >= totalChapters - 1) {
         setIsCompleted(true);
         stopPlaybackResources();
-        onLinkClick();
+        onIntroEnd?.();
         return prev;
       }
       return prev + 1;
     });
-  }, [onLinkClick, stopPlaybackResources, totalChapters]);
+  }, [onIntroEnd, stopPlaybackResources, totalChapters]);
 
   useEffect(() => {
     stopPlaybackResources();

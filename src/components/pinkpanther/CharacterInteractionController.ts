@@ -13,7 +13,9 @@ export type CharacterInteractionState =
   | 'proud'
   | 'confused'
   | 'responding'
-  | 'approving';
+  | 'approving'
+  | 'introducing'
+  | 'footballCelebration';
 
 export type NamedLookTarget =
   | 'chatInput'
@@ -60,11 +62,13 @@ export interface CharacterControllerSnapshot {
  * 6. Normal idle / cursorTracking (10)
  */
 const STATE_PRIORITY: Record<CharacterInteractionState, number> = {
+  footballCelebration: 70,
   greeting: 60,
   surprised: 50,
   thinking: 40,
   responding: 40,
   approving: 40,
+  introducing: 35,
   curious: 30,
   confused: 30,
   proud: 30,
@@ -94,6 +98,9 @@ export function measureElementScreenCoord(el: HTMLElement): ScreenLookCoordinate
  */
 export function useCharacterInteractionController() {
   const [state, setState] = useState<CharacterInteractionState>('idle');
+  const [footballCount, setFootballCount] = useState<number>(0);
+  const [footballHintVisible, setFootballHintVisible] = useState<boolean>(true);
+  const footballResetTimerRef = useRef<number | null>(null);
 
   const snapshotRef = useRef<CharacterControllerSnapshot>({
     state: 'idle',
@@ -228,6 +235,9 @@ export function useCharacterInteractionController() {
     const t = window.setTimeout(() => onSectionEnter(), 140);
     return () => {
       window.clearTimeout(t);
+      if (footballResetTimerRef.current !== null) {
+        window.clearTimeout(footballResetTimerRef.current);
+      }
       clearStateTimer();
     };
   }, [clearStateTimer, onSectionEnter]);
@@ -382,8 +392,92 @@ export function useCharacterInteractionController() {
     }
   }, []);
 
+  const onFootballClick = useCallback(() => {
+    setFootballHintVisible(false);
+    if (footballResetTimerRef.current !== null) {
+      window.clearTimeout(footballResetTimerRef.current);
+      footballResetTimerRef.current = null;
+    }
+
+    if (snapshotRef.current.state === 'footballCelebration') {
+      return;
+    }
+
+    setFootballCount((prev) => {
+      const next = prev + 1;
+      if (next >= 5) {
+        transitionTo('footballCelebration', {
+          force: true,
+          directVisitor: true,
+          durationMs: 2650,
+          returnTo: 'idle',
+        });
+        footballResetTimerRef.current = window.setTimeout(() => {
+          setFootballCount(0);
+        }, 2700);
+        return 5;
+      }
+
+      // Brief playful upward peek on each tap without overriding higher-priority conversation
+      if (STATE_PRIORITY[snapshotRef.current.state] <= 30) {
+        transitionTo('curious', {
+          lookTarget: { x: 0.42, y: 0.72 },
+          durationMs: 650,
+          returnTo: 'idle',
+        });
+      }
+
+      footballResetTimerRef.current = window.setTimeout(() => {
+        setFootballCount(0);
+      }, 3200);
+      return next;
+    });
+  }, [transitionTo]);
+
+  const onIntroStart = useCallback(() => {
+    transitionTo('greeting', {
+      force: true,
+      directVisitor: true,
+      durationMs: 1400,
+      returnTo: 'introducing',
+    });
+  }, [transitionTo]);
+
+  const onIntroChapterChange = useCallback(
+    (chapterId: string) => {
+      if (chapterId === 'projects') {
+        transitionTo('proud', {
+          force: true,
+          lookTarget: 'projectPanel',
+        });
+      } else if (chapterId === 'links') {
+        transitionTo('introducing', {
+          force: true,
+          lookTarget: 'projectLinks',
+        });
+      } else {
+        transitionTo('introducing', {
+          force: true,
+          lookTarget: 'projectPanel',
+        });
+      }
+    },
+    [transitionTo]
+  );
+
+  const onIntroEnd = useCallback(() => {
+    transitionTo('approving', {
+      force: true,
+      directVisitor: true,
+      durationMs: 1400,
+      returnTo: 'idle',
+    });
+  }, [transitionTo]);
+
   return {
     state,
+    footballCount,
+    footballHintVisible,
     snapshotRef,
     transitionTo,
     registerLookTarget,
@@ -405,6 +499,10 @@ export function useCharacterInteractionController() {
     onLinkClick,
     onPinkPantherSingleClick,
     onPinkPantherTripleClick,
+    onFootballClick,
+    onIntroStart,
+    onIntroChapterChange,
+    onIntroEnd,
     setIntroClickHook,
   };
 }

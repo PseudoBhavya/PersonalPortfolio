@@ -5,6 +5,8 @@ import {
   JetBrains_Mono,
   Bricolage_Grotesque,
   Plus_Jakarta_Sans,
+  Press_Start_2P,
+  VT323,
 } from "next/font/google";
 import "./globals.css";
 
@@ -34,6 +36,18 @@ const plusJakarta = Plus_Jakarta_Sans({
   variable: "--font-plus-jakarta",
   subsets: ["latin"],
   weight: ["400", "500", "600", "700", "800"],
+});
+
+const pressStart2P = Press_Start_2P({
+  variable: "--font-press-start",
+  subsets: ["latin"],
+  weight: "400",
+});
+
+const vt323 = VT323({
+  variable: "--font-vt323",
+  subsets: ["latin"],
+  weight: "400",
 });
 
 export const metadata: Metadata = {
@@ -66,7 +80,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} ${jetbrainsMono.variable} ${bricolage.variable} ${plusJakarta.variable} dark scroll-smooth`}
+      className={`${geistSans.variable} ${geistMono.variable} ${jetbrainsMono.variable} ${bricolage.variable} ${plusJakarta.variable} ${pressStart2P.variable} ${vt323.variable} dark scroll-smooth`}
     >
       <body className="bg-[#0a0a0a] text-[#f4f4f5] min-h-screen antialiased selection:bg-[#f2a33a] selection:text-black">
         {children}

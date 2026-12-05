@@ -108,7 +108,21 @@ export function computeEyeGazeAngles(
   let targetX = 0;
   let targetY = 0;
 
-  if (state === 'thinking') {
+  if (state === 'footballCelebration') {
+    // Track football launch arc upward for first ~2.05s, then return playful gaze to visitor
+    const ageSec = Math.max(0, (nowMs - snapshot.stateEnteredAt) / 1000);
+    if (ageSec < 1.45) {
+      const arc = Math.sin((ageSec / 1.45) * Math.PI);
+      targetX = 0.04;
+      targetY = 0.45 + arc * 0.55;
+    } else if (ageSec < 2.05) {
+      targetX = 0.04;
+      targetY = 0.38;
+    } else {
+      targetX = 0.08;
+      targetY = 0.04;
+    }
+  } else if (state === 'thinking') {
     // Fixed thoughtful upward glance (pauses cursor tracking while thinking)
     targetX = -0.32 + Math.sin(elapsed * 0.75) * 0.08;
     targetY = 0.42 + Math.cos(elapsed * 0.55) * 0.04;

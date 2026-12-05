@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { createFootballProp, type FootballHandle } from './FootballProp';
 
 export const PINK_PANTHER_MODEL_URL = '/models/pink_panther.glb';
 
@@ -16,6 +17,8 @@ export interface PinkPantherRig {
   eyeRIris: THREE.Object3D | null;
   browL: THREE.Object3D | null;
   browR: THREE.Object3D | null;
+  /** Independent 3D soccer ball balanced cleanly above Pinky's head */
+  football: FootballHandle;
   /** Baseline local transforms captured at load so poses never accumulate drift */
   base: {
     pivotPos: THREE.Vector3;
@@ -163,6 +166,10 @@ export async function createPinkPantherRig(maxAniso: number): Promise<PinkPanthe
   const { lid: eyeLLid, iris: eyeLIris } = splitEyeParts(eyeLGroup);
   const { lid: eyeRLid, iris: eyeRIris } = splitEyeParts(eyeRGroup);
 
+  const headTopLocalY = scaledBox.max.y - pivotAnchorY;
+  const football = createFootballProp(headTopLocalY, maxAniso);
+  pivotGroup.add(football.group);
+
   return {
     pivotGroup,
     modelRoot,
@@ -174,6 +181,7 @@ export async function createPinkPantherRig(maxAniso: number): Promise<PinkPanthe
     eyeRIris,
     browL,
     browR,
+    football,
     base: {
       pivotPos: pivotGroup.position.clone(),
       pivotRot: pivotGroup.rotation.clone(),
@@ -190,6 +198,7 @@ export async function createPinkPantherRig(maxAniso: number): Promise<PinkPanthe
     hasSkeletonOrMorphs,
     disposeMaterials: () => {
       for (const m of clonedMaterials) m.dispose();
+      football.dispose();
     },
   };
 }

@@ -36,7 +36,7 @@ interface AssistantChatProps {
 const WELCOME_MESSAGE: AssistantMessage = {
   id: 'welcome',
   sender: 'bot',
-  text: "Hey! I'm Pinky. Ask me about Bhavya's projects, stack, internships, or click \"Let Pinky introduce me.\" for an interactive tour.",
+  text: "Hey! I'm Pinky. What would you like to know?",
 };
 
 export const AssistantChat: React.FC<AssistantChatProps> = ({
@@ -212,7 +212,7 @@ export const AssistantChat: React.FC<AssistantChatProps> = ({
         if (isConfusedFallback) {
           onAIResponseArrived('confused');
         } else if (res.featuredProjectIds && res.featuredProjectIds.length > 0) {
-          onAIResponseArrived('approving');
+          onAIResponseArrived('proud');
         } else {
           onAIResponseArrived('approving');
         }
@@ -253,18 +253,17 @@ export const AssistantChat: React.FC<AssistantChatProps> = ({
   return (
     <div className="flex flex-col h-full">
       {/* Header */}
-      <div className="pb-3.5 border-b border-zinc-800/90 flex flex-col gap-2.5">
+      <div className="pb-4 border-b border-zinc-800 flex flex-col gap-3">
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2
-              className="text-xl sm:text-2xl font-bold tracking-tight text-white"
-              style={{ fontFamily: 'var(--font-display-typing), sans-serif' }}
+              className="text-[34px] sm:text-[38px] font-bold tracking-tight text-white leading-[1.1]"
+              style={{ fontFamily: 'var(--font-geist-sans), var(--font-plus-jakarta), sans-serif' }}
             >
               Ask Pinky anything.
             </h2>
-            <p className="text-xs sm:text-[13px] text-zinc-400 leading-relaxed mt-1">
-              Your little guide to Bhavya&apos;s world. Ask about projects, skills, experience or
-              anything I&apos;ve built.
+            <p className="text-[15px] sm:text-[16px] font-medium text-zinc-400 leading-snug mt-1.5">
+              Your guide to Bhavya&apos;s world.
             </p>
           </div>
           {messages.length > 1 && (
@@ -275,7 +274,7 @@ export const AssistantChat: React.FC<AssistantChatProps> = ({
               title="Clear conversation"
               className="p-1.5 text-zinc-500 hover:text-zinc-200 transition-colors cursor-pointer shrink-0"
             >
-              <Trash2 className="w-3.5 h-3.5" />
+              <Trash2 className="w-4 h-4" />
             </button>
           )}
         </div>
@@ -289,17 +288,17 @@ export const AssistantChat: React.FC<AssistantChatProps> = ({
           onMouseLeave={onHoverLeave}
           onBlur={onHoverLeave}
           onClick={onStartIntroduction}
-          className="self-start inline-flex items-center gap-2 px-3.5 py-2 rounded-md border border-pink-400/50 bg-pink-500/10 hover:bg-pink-500/20 text-xs font-medium text-pink-200 hover:text-white transition-colors duration-150 cursor-pointer"
+          className="self-start inline-flex items-center gap-2 px-4 py-2 rounded-md border border-zinc-700 bg-[#15171e] hover:bg-[#1c1f29] hover:border-pink-400/60 text-[14px] font-semibold text-zinc-100 hover:text-white transition-colors duration-150 cursor-pointer"
         >
-          <Sparkles className="w-3.5 h-3.5 text-pink-400" />
-          <span>Let Pinky introduce me.</span>
+          <Sparkles className="w-4 h-4 text-pink-400" />
+          <span>Meet Bhavya with Pinky</span>
         </button>
       </div>
 
       {/* Messages Feed */}
       <div
         ref={messagesBoxRef}
-        className="flex-1 py-3.5 overflow-y-auto space-y-3.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="flex-1 py-4 overflow-y-auto space-y-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {messages.map((msg) => {
           const matchedProjects = msg.featuredProjectIds
@@ -312,19 +311,19 @@ export const AssistantChat: React.FC<AssistantChatProps> = ({
               className={`flex flex-col ${msg.sender === 'user' ? 'items-end' : 'items-start'}`}
             >
               <div
-                className={`max-w-[92%] text-[13.5px] leading-relaxed ${
+                className={`max-w-[94%] text-[15px] sm:text-[16px] font-medium leading-relaxed ${
                   msg.sender === 'user'
-                    ? 'text-[#f2a33a] font-medium text-right'
+                    ? 'text-[#f2a33a] text-right'
                     : msg.error
-                      ? 'text-rose-300/90 border-l border-rose-500/50 pl-3.5'
-                      : 'text-zinc-200 border-l border-zinc-800 pl-3.5'
+                      ? 'text-rose-300 border-l-2 border-rose-500/60 pl-3.5'
+                      : 'text-zinc-100 border-l-2 border-zinc-800 pl-3.5'
                 }`}
               >
                 <p>{msg.text}</p>
 
                 {/* Inline project references linked to contextual gaze & proud/approving reactions */}
                 {matchedProjects.length > 0 && (
-                  <div ref={projectLinksRef} className="flex flex-wrap gap-1.5 mt-2">
+                  <div ref={projectLinksRef} className="flex flex-wrap gap-2 mt-2.5">
                     {matchedProjects.map((proj) => (
                       <a
                         key={proj.id}
@@ -337,7 +336,7 @@ export const AssistantChat: React.FC<AssistantChatProps> = ({
                         }}
                         onMouseEnter={(e) => onProjectHover(e.currentTarget)}
                         onMouseLeave={onHoverLeave}
-                        className="text-[11px] font-mono text-pink-300/90 hover:text-white border border-zinc-800 hover:border-pink-400/60 bg-zinc-950/80 px-2 py-0.5 rounded transition-colors"
+                        className="text-[12px] font-medium text-pink-300 hover:text-white border border-zinc-800 hover:border-zinc-600 bg-[#121318] px-2.5 py-1 rounded transition-colors"
                       >
                         {proj.title} ↗
                       </a>
@@ -349,13 +348,13 @@ export const AssistantChat: React.FC<AssistantChatProps> = ({
                   <button
                     type="button"
                     onClick={() => playVoiceReply(msg.id, msg.text)}
-                    className={`mt-1.5 inline-flex items-center gap-1 text-[10px] font-mono transition-colors cursor-pointer ${
+                    className={`mt-2 inline-flex items-center gap-1.5 text-[12px] font-medium transition-colors cursor-pointer ${
                       speakingMsgId === msg.id
                         ? 'text-pink-400'
-                        : 'text-zinc-500 hover:text-zinc-300'
+                        : 'text-zinc-400 hover:text-zinc-200'
                     }`}
                   >
-                    <Volume2 className="w-3 h-3" />
+                    <Volume2 className="w-3.5 h-3.5" />
                     <span>{speakingMsgId === msg.id ? 'Stop voice' : 'Listen'}</span>
                   </button>
                 )}
@@ -368,14 +367,14 @@ export const AssistantChat: React.FC<AssistantChatProps> = ({
           <div
             role="status"
             aria-live="polite"
-            className="border-l border-pink-400/50 pl-3.5 text-xs font-mono text-zinc-400"
+            className="border-l-2 border-pink-400/60 pl-3.5 text-[14px] font-medium text-zinc-400"
           >
             Pinky is thinking...
           </div>
         )}
 
         {errorText && !isLoading && (
-          <div className="text-[11px] font-mono text-rose-400/80 pl-3.5">{errorText}</div>
+          <div className="text-[12px] font-medium text-rose-400 pl-3.5">{errorText}</div>
         )}
         <div ref={messagesEndRef} />
       </div>
@@ -407,7 +406,7 @@ export const AssistantChat: React.FC<AssistantChatProps> = ({
           disabled={isLoading}
           placeholder="Ask Pinky a question..."
           aria-label="Ask Pinky a question"
-          className="flex-1 bg-transparent py-2 text-[14px] text-white placeholder:text-zinc-500 focus:outline-none disabled:opacity-60"
+          className="flex-1 bg-transparent py-2.5 text-[15px] sm:text-[16px] font-medium text-white placeholder:text-zinc-500 focus:outline-none disabled:opacity-60"
         />
         <button
           type="submit"

@@ -167,8 +167,8 @@ export const DESK_3D_OBJECTS: Desk3DObjectSpec[] = [
   {
     id: 'controller',
     modelUrl: '/models/desk/controller.glb',
-    label: 'PS5 Controller',
-    targetPanelId: 'basketball',
+    label: '90s Arcade Console',
+    targetPanelId: 'arcade',
     targetWidth: 0.23,
     position: { x: -0.49, z: 0.21, yOffset: 0.03 },
     rotation: { x: Math.PI * 0.34, y: Math.PI + 0.24, z: 0 },

@@ -27,11 +27,11 @@ export const SuggestedQuestions: React.FC<SuggestedQuestionsProps> = ({
   }, [registerLookTarget]);
 
   return (
-    <div ref={containerRef} className="pt-2 pb-2">
-      <div className="text-[10px] font-mono uppercase tracking-[0.14em] text-zinc-500 mb-2">
+    <div ref={containerRef} className="pt-2.5 pb-2.5">
+      <div className="text-[11px] sm:text-[12px] font-medium uppercase tracking-[0.1em] text-zinc-400 mb-2">
         Suggested Questions
       </div>
-      <div className="flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap gap-2">
         {SUGGESTED_QUESTIONS.map((q) => (
           <button
             key={q}
@@ -42,7 +42,7 @@ export const SuggestedQuestions: React.FC<SuggestedQuestionsProps> = ({
             onMouseLeave={onLeaveQuestion}
             onBlur={onLeaveQuestion}
             onClick={() => onSelectQuestion(q)}
-            className="text-left text-[11px] leading-snug px-2.5 py-1.5 rounded-md border border-zinc-800/90 bg-zinc-950/75 text-zinc-300 hover:text-white hover:border-pink-400/50 transition-colors duration-150 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+            className="text-left text-[14px] font-semibold leading-snug px-3 py-1.5 rounded-md border border-zinc-800 bg-[#121318] text-zinc-200 hover:text-white hover:border-zinc-600 hover:bg-[#191b22] transition-colors duration-150 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
           >
             {q}
           </button>

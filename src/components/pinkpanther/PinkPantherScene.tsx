@@ -13,7 +13,10 @@ interface PinkPantherSceneProps {
   snapshotRef: React.RefObject<CharacterControllerSnapshot>;
   onSingleClick?: () => void;
   onTripleClick?: () => void;
+  onFootballClick?: () => void;
   onCursorActivity?: () => void;
+  footballCount?: number;
+  footballHintVisible?: boolean;
 }
 
 /**
@@ -25,16 +28,29 @@ export const PinkPantherScene: React.FC<PinkPantherSceneProps> = ({
   snapshotRef,
   onSingleClick,
   onTripleClick,
+  onFootballClick,
   onCursorActivity,
+  footballCount = 0,
+  footballHintVisible = false,
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const callbacksRef = useRef({ onSingleClick, onTripleClick, onCursorActivity });
+  const callbacksRef = useRef({
+    onSingleClick,
+    onTripleClick,
+    onFootballClick,
+    onCursorActivity,
+  });
   useEffect(() => {
-    callbacksRef.current = { onSingleClick, onTripleClick, onCursorActivity };
-  }, [onSingleClick, onTripleClick, onCursorActivity]);
+    callbacksRef.current = {
+      onSingleClick,
+      onTripleClick,
+      onFootballClick,
+      onCursorActivity,
+    };
+  }, [onSingleClick, onTripleClick, onFootballClick, onCursorActivity]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -61,10 +77,10 @@ export const PinkPantherScene: React.FC<PinkPantherSceneProps> = ({
         camera.position.set(-0.36, 2.06, 2.38);
         camera.lookAt(-0.44, 1.74, 0.04);
       } else {
-        // Mobile/tablet: elevated angle keeping eyes clear above nose, positioned above bottom panel
-        camera.fov = 34;
-        camera.position.set(0.02, 1.88, 2.65);
-        camera.lookAt(0.0, 1.36, 0.04);
+        // Mobile/tablet: keep Pinky + head-top soccer ball fully framed cleanly above chat panel
+        camera.fov = 35;
+        camera.position.set(0.02, 1.96, 2.88);
+        camera.lookAt(0.0, 1.5, 0.04);
       }
       camera.updateProjectionMatrix();
     };
@@ -135,27 +151,36 @@ export const PinkPantherScene: React.FC<PinkPantherSceneProps> = ({
         }
       });
 
-    // Raycaster for direct 3D mesh single/triple-click Easter eggs without blocking UI controls
+    // Raycaster for direct 3D mesh clicks: football checked FIRST so it never triggers Pinky's click
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2();
     const recentClickTimes: number[] = [];
     let isHoveringPinky = false;
 
-    const hitTestPinkPanther = (clientX: number, clientY: number, target?: EventTarget | null): boolean => {
-      if (!rig) return false;
+    const hitTestTarget = (
+      clientX: number,
+      clientY: number,
+      target?: EventTarget | null
+    ): 'football' | 'pinky' | null => {
+      if (!rig) return null;
       if (
         target instanceof HTMLElement &&
         target.closest('button, a, input, textarea, [role="button"]')
       ) {
-        return false;
+        return null;
       }
       const rect = domEl.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return false;
+      if (rect.width <= 0 || rect.height <= 0) return null;
       pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
       pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointerNdc, camera);
-      const hits = raycaster.intersectObject(rig.modelRoot, true);
-      return hits.length > 0;
+      if (raycaster.intersectObject(rig.football.group, true).length > 0) {
+        return 'football';
+      }
+      if (raycaster.intersectObject(rig.modelRoot, true).length > 0) {
+        return 'pinky';
+      }
+      return null;
     };
 
     const onPointerMove = (e: PointerEvent) => {
@@ -169,7 +194,7 @@ export const PinkPantherScene: React.FC<PinkPantherSceneProps> = ({
       );
       callbacksRef.current.onCursorActivity?.();
 
-      const overCharacter = hitTestPinkPanther(e.clientX, e.clientY, e.target);
+      const overCharacter = hitTestTarget(e.clientX, e.clientY, e.target) !== null;
       if (overCharacter !== isHoveringPinky) {
         isHoveringPinky = overCharacter;
         document.body.style.cursor = overCharacter ? 'pointer' : '';
@@ -178,7 +203,13 @@ export const PinkPantherScene: React.FC<PinkPantherSceneProps> = ({
 
     const onPointerUp = (e: PointerEvent) => {
       if (e.button !== 0) return;
-      if (!hitTestPinkPanther(e.clientX, e.clientY, e.target)) return;
+      const hit = hitTestTarget(e.clientX, e.clientY, e.target);
+      if (!hit) return;
+
+      if (hit === 'football') {
+        callbacksRef.current.onFootballClick?.();
+        return;
+      }
 
       const now = performance.now();
       recentClickTimes.push(now);
@@ -306,6 +337,16 @@ export const PinkPantherScene: React.FC<PinkPantherSceneProps> = ({
       {loadError && (
         <div className="hidden lg:flex fixed right-[14%] top-1/2 -translate-y-1/2 text-xs font-mono text-zinc-400">
           {loadError}
+        </div>
+      )}
+      {loaded && (footballCount > 0 || footballHintVisible) && (
+        <div className="pointer-events-none fixed right-6 sm:right-12 top-6 lg:top-8 z-20 flex items-center">
+          <span
+            data-testid="football-hud"
+            className="px-3 py-1.5 rounded bg-[#14161c] border border-zinc-800 text-[12px] font-medium tracking-[0.04em] text-zinc-200"
+          >
+            {footballCount > 0 ? `${footballCount}/5` : 'Tap the ball 5 times...'}
+          </span>
         </div>
       )}
     </div>

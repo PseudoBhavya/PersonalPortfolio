@@ -183,6 +183,38 @@ export function evaluateFacialExpression(
         browRZ = -0.05;
         break;
       }
+      case 'introducing': {
+        baseLidL = -0.44;
+        baseLidR = -0.44;
+        const cadence = speechEnergy > 0.05 ? speechEnergy : 0.45 + 0.3 * Math.sin(elapsed * 4.2);
+        const accent = Math.max(0, Math.sin(elapsed * 3.5)) * (0.55 + cadence * 0.7);
+        browLY = 0.75 + accent;
+        browRY = 0.65 + accent * 0.85;
+        browLZ = 0.06;
+        browRZ = -0.06;
+        break;
+      }
+      case 'footballCelebration': {
+        const ageSec = Math.max(0, (nowMs - snapshot.stateEnteredAt) / 1000);
+        if (ageSec < 0.85) {
+          // Surprised wide-eyed start on 5th tap
+          baseLidL = -0.62;
+          baseLidR = -0.62;
+          browLY = 2.35;
+          browRY = 2.35;
+          browLZ = 0.14;
+          browRZ = -0.14;
+        } else {
+          // Playful proud expression as ball returns and Pinky looks at visitor
+          baseLidL = -0.46;
+          baseLidR = -0.46;
+          browLY = 1.45;
+          browRY = 1.2;
+          browLZ = 0.06;
+          browRZ = -0.08;
+        }
+        break;
+      }
     }
   } else {
     // Accessible reduced-motion subtle brow pose markers

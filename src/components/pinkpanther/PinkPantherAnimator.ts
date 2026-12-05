@@ -130,13 +130,21 @@ export function stepPinkPantherAnimator(
         targetRotZ += 0.0;
         break;
       }
-      case 'responding': {
+      case 'responding':
+      case 'introducing': {
         const cadence =
           speechEnergy > 0.05 ? speechEnergy : 0.45 + 0.3 * Math.sin(elapsed * 4.2);
         targetPosY += Math.sin(elapsed * 2.8) * 0.008 * (0.5 + cadence * 0.5);
-        targetRotY += 0.05 + Math.sin(elapsed * 1.35) * 0.04;
+        targetRotY += (state === 'introducing' ? -0.04 : 0.05) + Math.sin(elapsed * 1.35) * 0.04;
         targetRotX += 0.02 + Math.sin(elapsed * 4.5) * 0.024 * (0.5 + cadence * 0.5);
         targetRotZ += Math.sin(elapsed * 1.9) * 0.028;
+        break;
+      }
+      case 'footballCelebration': {
+        const pop = Math.sin(Math.min(1, stateAgeSec / 0.52) * Math.PI);
+        targetPosY += pop * 0.048;
+        targetRotX += -0.055 * pop;
+        targetRotY += 0.08;
         break;
       }
       case 'approving': {
@@ -211,6 +219,37 @@ export function stepPinkPantherAnimator(
       10.5,
       dt
     );
+  }
+
+  // 3D Football Easter Egg: subtle head-top balance wobble or 5-click airborne celebration arc
+  const fb = rig.football;
+  if (reducedMotion) {
+    fb.group.position.copy(fb.basePos);
+    fb.group.rotation.set(0, 0, 0);
+  } else if (state === 'footballCelebration') {
+    if (stateAgeSec < 1.45) {
+      const arc = Math.sin((stateAgeSec / 1.45) * Math.PI);
+      fb.group.position.set(fb.basePos.x, fb.basePos.y + arc * 0.72, fb.basePos.z);
+      fb.mesh.rotation.x += dt * 9.5;
+      fb.mesh.rotation.z += dt * 6.2;
+    } else if (stateAgeSec < 2.05) {
+      const bT = (stateAgeSec - 1.45) / 0.6;
+      const bounce = Math.abs(Math.sin(bT * Math.PI * 1.5)) * 0.14 * (1 - bT);
+      fb.group.position.set(fb.basePos.x, fb.basePos.y + bounce, fb.basePos.z);
+      fb.mesh.rotation.x += dt * 3.5 * (1 - bT);
+    } else {
+      fb.group.position.x = damp(fb.group.position.x, fb.basePos.x, 8, dt);
+      fb.group.position.y = damp(fb.group.position.y, fb.basePos.y, 8, dt);
+      fb.group.position.z = damp(fb.group.position.z, fb.basePos.z, 8, dt);
+    }
+  } else {
+    fb.group.position.set(
+      fb.basePos.x + Math.sin(elapsed * 1.6) * 0.008,
+      fb.basePos.y + Math.abs(Math.cos(elapsed * 1.6)) * 0.004,
+      fb.basePos.z
+    );
+    fb.group.rotation.set(Math.cos(elapsed * 1.2) * 0.05, 0, Math.sin(elapsed * 1.6) * 0.08);
+    fb.mesh.rotation.y += dt * 0.35;
   }
 
   // Smooth upper-eyelid blink & expression openness

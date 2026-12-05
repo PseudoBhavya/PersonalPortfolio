@@ -5,9 +5,10 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { ArrowLeft } from 'lucide-react';
 import { playSoftClickSound } from '@/lib/utils';
+import { useAudio } from '@/context/AudioContext';
 
 const ProjectsPanel = lazy(() =>
   import('./panels/ProjectsPanel').then((m) => ({ default: m.ProjectsPanel }))
@@ -23,6 +24,7 @@ const NotebookResumeStudio = lazy(() => import('./resume/NotebookResumeStudio'))
 const JourneyPanel = lazy(() => import('./panels/JourneyPanel'));
 const AmbientSoundPanel = lazy(() => import('./panels/AmbientSoundPanel'));
 const ContactPanel = lazy(() => import('./panels/ContactPanel'));
+const ArcadeConsolePanel = lazy(() => import('./arcade/ArcadeConsolePanel'));
 import { BallPitLoader } from './ui/BallPitLoader';
 import {
   getDeskProgressSnapshot,
@@ -49,6 +51,7 @@ import {
   getObjectEntranceGleam,
   getMarkerRevealFactor,
 } from './desk3d/deskEntranceAnimation';
+import { DeskIdleChoreographer } from './desk3d/deskIdleChoreography';
 
 interface DeskWorkspaceProps {
   onBack: () => void;
@@ -59,18 +62,37 @@ interface LiveObjectEntry {
   outerGroup: THREE.Group;
   innerPivot: THREE.Group;
   materials: THREE.MeshStandardMaterial[];
+  baseX: number;
   baseY: number;
   baseRotY: number;
   hoverAmount: number;
   markerAnchorLocalY: number;
 }
 
+interface AmbientDeskObjectEntry {
+  spec: Desk3DObjectSpec;
+  outerGroup: THREE.Group;
+  innerPivot: THREE.Group;
+  baseX: number;
+  baseY: number;
+}
+
+interface SpeakerMusicFx {
+  rings: Array<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }>;
+  spokes: Array<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; angle: number }>;
+  frontZ: number;
+  dispose: () => void;
+}
+
 export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
+  const prefersReducedMotion = Boolean(useReducedMotion());
+  const { isPlaying, isMuted } = useAudio();
 
   const [hoveredId, setHoveredId] = useState<Desk3DObjectId | null>(null);
   const [selectedPanel, setSelectedPanel] = useState<string | null>(null);
   const [sceneLoaded, setSceneLoaded] = useState(false);
+  const [hasInteracted, setHasInteracted] = useState(false);
 
   const [showBallLoader, setShowBallLoader] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
@@ -88,6 +110,9 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
   const hoveredIdRef = useRef<Desk3DObjectId | null>(null);
   const selectedPanelRef = useRef<string | null>(null);
   const showBallLoaderRef = useRef<boolean>(showBallLoader);
+  const reducedMotionRef = useRef<boolean>(prefersReducedMotion);
+  const musicActiveRef = useRef<boolean>(isPlaying && !isMuted);
+  const idleCtrlRef = useRef<DeskIdleChoreographer | null>(null);
   const startEntranceRef = useRef<(() => void) | null>(null);
   const markerRefs = useRef<Partial<Record<Desk3DObjectId, HTMLButtonElement | null>>>({});
   const markerRingRefs = useRef<Partial<Record<Desk3DObjectId, HTMLSpanElement | null>>>({});
@@ -101,9 +126,21 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
   }, [hoveredId]);
 
   useEffect(() => {
+    reducedMotionRef.current = prefersReducedMotion;
+    idleCtrlRef.current?.setReducedMotion(prefersReducedMotion);
+  }, [prefersReducedMotion]);
+
+  useEffect(() => {
+    musicActiveRef.current = isPlaying && !isMuted;
+  }, [isPlaying, isMuted]);
+
+  useEffect(() => {
     selectedPanelRef.current = selectedPanel;
     if (selectedPanel) {
       hoveredIdRef.current = null;
+      idleCtrlRef.current?.setPaused(true);
+    } else {
+      idleCtrlRef.current?.setPaused(false);
     }
   }, [selectedPanel]);
 
@@ -111,6 +148,7 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
     playSoftClickSound(0.45);
     hoveredIdRef.current = null;
     setHoveredId(null);
+    setHasInteracted(true);
     setSelectedPanel(panelId);
   }, []);
 
@@ -135,10 +173,11 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
     return () => window.removeEventListener('popstate', checkTargetPanel);
   }, []);
 
-  // Keyboard navigation: Escape key closes active panel
+  // Keyboard navigation: Escape key closes active panel (ArcadeConsolePanel manages its own nested Escape)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (selectedPanelRef.current === 'arcade') return;
         const tag = document.activeElement?.tagName;
         if (tag === 'INPUT' || tag === 'TEXTAREA') {
           (document.activeElement as HTMLElement | null)?.blur();
@@ -301,7 +340,14 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
       ]);
 
     const liveObjects: LiveObjectEntry[] = [];
+    const ambientObjects: AmbientDeskObjectEntry[] = [];
+    const speakerFxList: SpeakerMusicFx[] = [];
     const interactiveRoots: THREE.Object3D[] = [];
+    const idleChoreographer = new DeskIdleChoreographer(
+      DESK_3D_OBJECTS.map((o) => o.id),
+      reducedMotionRef.current
+    );
+    idleCtrlRef.current = idleChoreographer;
 
     // Staged loader: 1) Empty Room -> 2) Modern Table -> 3) Tabletop Objects
     const initScene = async () => {
@@ -492,11 +538,77 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
               outerGroup,
               innerPivot,
               materials: mats,
+              baseX: spec.position.x,
               baseY,
               baseRotY: innerPivot.rotation.y,
               hoverAmount: 0,
               markerAnchorLocalY:
                 spec.markerOffsetY ?? Math.max(0.04, (finalBox.max.y - finalBox.min.y) * 0.55),
+            });
+          } else {
+            if (spec.id === 'speaker-left' || spec.id === 'speaker-right') {
+              const spkBox = new THREE.Box3().setFromObject(innerPivot);
+              const spkSize = new THREE.Vector3();
+              spkBox.getSize(spkSize);
+              const fxPivot = new THREE.Group();
+              fxPivot.position.set(0, spkSize.y * 0.41, 0);
+              fxPivot.rotation.y = spec.rotation.y;
+
+              const frontZ = spkSize.z * 0.508;
+              const ringGeo = new THREE.RingGeometry(0.016, 0.032, 32);
+              const spokeGeo = new THREE.BoxGeometry(0.005, 0.02, 0.003);
+              const rings: Array<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }> = [];
+              const spokes: Array<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; angle: number }> = [];
+
+              for (let r = 0; r < 3; r++) {
+                const mat = new THREE.MeshBasicMaterial({
+                  color: 0x05060a,
+                  transparent: true,
+                  opacity: 0,
+                  depthWrite: false,
+                  side: THREE.DoubleSide,
+                });
+                const mesh = new THREE.Mesh(ringGeo, mat);
+                mesh.position.set(0, 0, frontZ);
+                mesh.visible = false;
+                fxPivot.add(mesh);
+                rings.push({ mesh, mat });
+              }
+
+              const spokeAngles = [0.35, 1.4, 2.45, 3.5, 4.55, 5.6];
+              for (const angle of spokeAngles) {
+                const mat = new THREE.MeshBasicMaterial({
+                  color: 0x05060a,
+                  transparent: true,
+                  opacity: 0,
+                  depthWrite: false,
+                });
+                const mesh = new THREE.Mesh(spokeGeo, mat);
+                mesh.rotation.z = angle - Math.PI / 2;
+                mesh.visible = false;
+                fxPivot.add(mesh);
+                spokes.push({ mesh, mat, angle });
+              }
+
+              innerPivot.add(fxPivot);
+              speakerFxList.push({
+                rings,
+                spokes,
+                frontZ,
+                dispose: () => {
+                  ringGeo.dispose();
+                  spokeGeo.dispose();
+                  rings.forEach((r) => r.mat.dispose());
+                  spokes.forEach((s) => s.mat.dispose());
+                },
+              });
+            }
+            ambientObjects.push({
+              spec,
+              outerGroup,
+              innerPivot,
+              baseX: spec.position.x,
+              baseY,
             });
           }
         }
@@ -505,13 +617,16 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
         liveObjects.sort((a, b) => a.spec.position.x - b.spec.position.x);
 
         // Seed clock/lamp/sunbeam state and render initial frame cleanly before revealing desk
-        roomPropsHandle?.updateAmbient(0, skipIntro ? 1 : 0, skipIntro ? 0 : 0.35);
+        roomPropsHandle?.updateAmbient(0, skipIntro ? 1 : 0, skipIntro ? 0 : 0.35, reducedMotionRef.current);
         renderer.toneMappingExposure = skipIntro ? 0.93 : 0.86;
         renderer.render(scene, camera);
         if (!disposed) {
           startEntranceRef.current = () => {
             if (!skipIntro) {
               entranceCtrl.startEntrance(camera.aspect);
+              idleChoreographer.start(3400);
+            } else {
+              idleChoreographer.start(1100);
             }
           };
           setSceneLoaded(true);
@@ -682,6 +797,7 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
 
     const tmpCamPos = new THREE.Vector3();
     const tmpCamTarget = new THREE.Vector3();
+    let musicLevel = 0;
 
     const animate = (now: number) => {
       rafId = requestAnimationFrame(animate);
@@ -749,7 +865,12 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
       renderer.toneMappingExposure = stepRes.exposure;
       sweepLight.position.x = stepRes.sweepLightX;
       sweepLight.intensity = stepRes.sweepLightIntensity;
-      roomPropsHandle?.updateAmbient(elapsedSec, stepRes.lampRamp, stepRes.fxActivity);
+      roomPropsHandle?.updateAmbient(
+        elapsedSec,
+        stepRes.lampRamp,
+        stepRes.fxActivity,
+        reducedMotionRef.current
+      );
 
       if (vignetteRef.current) {
         vignetteRef.current.style.opacity = stepRes.vignetteOpacity.toFixed(3);
@@ -766,7 +887,86 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
       const viewW = host.clientWidth || window.innerWidth;
       const viewH = host.clientHeight || window.innerHeight;
       const totalObjects = liveObjects.length;
+      const idleEnabled = !reducedMotionRef.current && !showBallLoaderRef.current;
+      const targetMusic = musicActiveRef.current && !reducedMotionRef.current ? 1 : 0;
+      musicLevel += (targetMusic - musicLevel) * (targetMusic > musicLevel ? 0.16 : 0.1);
+      const kickPulse =
+        musicLevel > 0.01
+          ? Math.pow(Math.max(0, Math.sin(elapsedSec * 12.8)), 3) +
+            0.38 * Math.pow(Math.max(0, Math.cos(elapsedSec * 25.6)), 2)
+          : 0;
       let labelPosSet = false;
+
+      // Ambient Framer-Motion-driven physical bounce/glide + music speaker shake
+      for (let i = 0; i < ambientObjects.length; i++) {
+        const amb = ambientObjects[i];
+        const ch = idleEnabled ? idleChoreographer.getChannel(amb.spec.id) : undefined;
+        const ix = ch ? ch.x.get() : 0;
+        const iy = ch ? ch.y.get() : 0;
+        const irx = ch ? ch.rx.get() : 0;
+        const iry = ch ? ch.ry.get() : 0;
+        const irz = ch ? ch.rz.get() : 0;
+        const isy = ch ? ch.sy.get() : 1;
+
+        const isSpk = amb.spec.id === 'speaker-left' || amb.spec.id === 'speaker-right';
+        if (isSpk && musicLevel > 0.01) {
+          const shakeX = Math.sin(elapsedSec * 54 + i * 2.1) * 0.0042 * musicLevel * (0.45 + 0.55 * kickPulse);
+          const shakeY = Math.abs(Math.sin(elapsedSec * 26 + i)) * 0.0046 * musicLevel * kickPulse;
+          const shakeZ = Math.cos(elapsedSec * 44 + i) * 0.0026 * musicLevel * kickPulse;
+          const rotShakeZ = Math.sin(elapsedSec * 48 + i * 1.7) * 0.028 * musicLevel;
+          const rotKickX = -kickPulse * 0.032 * musicLevel;
+          const bumpScale = kickPulse * 0.028 * musicLevel;
+
+          amb.outerGroup.position.set(
+            amb.baseX + ix + shakeX,
+            amb.baseY + iy + shakeY,
+            amb.spec.position.z + shakeZ
+          );
+          amb.innerPivot.rotation.set(irx + rotKickX, iry, irz + rotShakeZ);
+          amb.innerPivot.scale.set(1 + bumpScale, isy + bumpScale * 1.25, 1 + bumpScale);
+        } else {
+          amb.outerGroup.position.set(amb.baseX + ix, amb.baseY + iy, amb.spec.position.z);
+          amb.innerPivot.rotation.set(irx, iry, irz);
+          amb.innerPivot.scale.set(1, isy, 1);
+        }
+      }
+
+      // Black acoustic wave trails emitting from center of speakers while music plays
+      for (let s = 0; s < speakerFxList.length; s++) {
+        const fx = speakerFxList[s];
+        const active = musicLevel > 0.015;
+        for (let r = 0; r < fx.rings.length; r++) {
+          const { mesh, mat } = fx.rings[r];
+          if (!active) {
+            mesh.visible = false;
+            continue;
+          }
+          const phase = (elapsedSec * 1.65 + r * 0.333 + s * 0.08) % 1;
+          const opacity = musicLevel * Math.pow(1 - phase, 1.1) * 0.86;
+          mesh.visible = opacity > 0.02;
+          mat.opacity = opacity;
+          mesh.position.z = fx.frontZ + phase * 0.145;
+          mesh.scale.setScalar(0.32 + phase * 1.95);
+        }
+        for (let k = 0; k < fx.spokes.length; k++) {
+          const { mesh, mat, angle } = fx.spokes[k];
+          if (!active) {
+            mesh.visible = false;
+            continue;
+          }
+          const spPhase = (elapsedSec * 2.2 + (k % 2) * 0.45 + s * 0.1) % 1;
+          const dist = 0.016 + spPhase * 0.056;
+          const opacity = musicLevel * Math.sin(spPhase * Math.PI) * 0.85;
+          mesh.visible = opacity > 0.02;
+          mat.opacity = opacity;
+          mesh.position.set(
+            Math.cos(angle) * dist,
+            Math.sin(angle) * dist,
+            fx.frontZ + spPhase * 0.085
+          );
+          mesh.scale.set(1, 0.7 + spPhase * 0.8, 1);
+        }
+      }
 
       for (let i = 0; i < totalObjects; i++) {
         const entry = liveObjects[i];
@@ -778,22 +978,39 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
           ? getObjectEntranceGleam(entry.spec.position.x, stepRes.progress)
           : 0;
 
-        // Crisp vertical hover lift + calm staggered arrival settle (no gold glitter)
-        entry.outerGroup.position.y =
-          entry.baseY + entry.hoverAmount * 0.014 + arrivalLift * 0.008;
+        const ch = idleEnabled ? idleChoreographer.getChannel(entry.spec.id) : undefined;
+        const idleDamp = Math.max(0, 1 - entry.hoverAmount);
+        const ix = ch ? ch.x.get() * idleDamp : 0;
+        const iy = ch ? ch.y.get() * idleDamp : 0;
+        const irx = ch ? ch.rx.get() * idleDamp : 0;
+        const iry = ch ? ch.ry.get() * idleDamp : 0;
+        const irz = ch ? ch.rz.get() * idleDamp : 0;
+        const isy = ch ? 1 + (ch.sy.get() - 1) * idleDamp : 1;
 
-        // Per-object motion (Globe entrance decelerating turn + hover spin, Rubik's Cube & headphones settle)
+        // Crisp vertical hover lift + calm staggered arrival settle + Framer Motion idle wave (no glow/glitter)
+        entry.outerGroup.position.x = entry.baseX + ix;
+        entry.outerGroup.position.y =
+          entry.baseY + entry.hoverAmount * 0.014 + arrivalLift * 0.008 + iy;
+
+        // Per-object physical motion (Globe steady axial turn + hover speed-up, Rubik's Cube hop/twist, Headphones swivel)
         if (entry.spec.id === 'globe') {
           if (stepRes.active) {
             entry.innerPivot.rotation.y = stepRes.globeSpinOffset;
           } else if (isObjHovered) {
-            entry.innerPivot.rotation.y += 0.015;
+            entry.innerPivot.rotation.y += dt * 0.9;
+          } else if (idleEnabled) {
+            entry.innerPivot.rotation.y += dt * 0.14;
           }
+          entry.innerPivot.rotation.x = irx;
+          entry.innerPivot.rotation.z = irz;
         } else if (entry.spec.id === 'rubiks-cube') {
-          entry.innerPivot.rotation.z = entry.hoverAmount * 0.08 + arrivalLift * 0.04;
+          entry.innerPivot.rotation.set(irx, iry, entry.hoverAmount * 0.08 + arrivalLift * 0.04 + irz);
         } else if (entry.spec.id === 'controller' || entry.spec.id === 'phone') {
-          entry.innerPivot.rotation.x = entry.hoverAmount * -0.05;
+          entry.innerPivot.rotation.set(entry.hoverAmount * -0.05 + irx, iry, irz);
+        } else {
+          entry.innerPivot.rotation.set(irx, iry, irz);
         }
+        entry.innerPivot.scale.set(1, isy, 1);
 
         // Cool-neutral architectural highlight strictly on hover
         const glowAmt = entry.hoverAmount;
@@ -867,6 +1084,8 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
     return () => {
       disposed = true;
       cancelAnimationFrame(rafId);
+      idleChoreographer.dispose();
+      idleCtrlRef.current = null;
       window.removeEventListener('resize', onResize);
       window.removeEventListener('keydown', onCameraKeyDown);
       window.removeEventListener('keyup', onCameraKeyUp);
@@ -878,6 +1097,7 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
       domEl.removeEventListener('pointerup', onPointerUp);
       controls.dispose();
       envRT.dispose();
+      speakerFxList.forEach((fx) => fx.dispose());
       roomPropsHandle?.dispose();
       Object.values(studioTextures).forEach((t) => t.dispose());
       if (domEl.parentNode) domEl.parentNode.removeChild(domEl);
@@ -898,7 +1118,8 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
       {loaderRevealed &&
         selectedPanel !== 'notebook' &&
         selectedPanel !== 'smartphone' &&
-        selectedPanel !== 'globe' && (
+        selectedPanel !== 'globe' &&
+        selectedPanel !== 'arcade' && (
           <div className="absolute top-6 inset-x-6 sm:inset-x-8 z-[60] flex items-center justify-between pointer-events-none">
             <button
               type="button"
@@ -969,7 +1190,7 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
       {/* Screen-Projected Minimal Markers & Clean Object Name Label (Above WebGL Canvas) */}
       {loaderRevealed && sceneLoaded && !selectedPanel && (
         <div className="absolute inset-0 pointer-events-none z-20 overflow-hidden">
-          {interactiveSpecs.map((spec) => {
+          {interactiveSpecs.map((spec, idx) => {
             const isHovered = hoveredId === spec.id;
             return (
               <button
@@ -993,12 +1214,46 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
                 >
                   <span className="block w-2.5 h-2.5 rotate-45 border border-zinc-900/65 bg-white/35" />
                 </span>
-                <span
+                <motion.span
+                  animate={
+                    isHovered || prefersReducedMotion
+                      ? { scale: 1 }
+                      : { scale: [1, 1.38, 1] }
+                  }
+                  transition={
+                    isHovered || prefersReducedMotion
+                      ? { duration: 0.16, ease: [0.23, 1, 0.32, 1] }
+                      : {
+                          duration: 0.72,
+                          ease: [0.23, 1, 0.32, 1],
+                          repeat: Infinity,
+                          repeatDelay: 3.35,
+                          delay: 1.5 + Math.pow(idx / Math.max(interactiveSpecs.length - 1, 1), 0.85) * 0.9,
+                        }
+                  }
                   className={`block w-2 h-2 rotate-45 border border-zinc-900/75 bg-white/85 transition-opacity duration-150 ${isHovered ? 'opacity-0' : 'opacity-100'}`}
                 />
               </button>
             );
           })}
+
+          {/* Subtle Framer Motion Idle Prompt Before First Click (zero glass/glow) */}
+          <motion.p
+            initial={{ opacity: 0, y: 5 }}
+            animate={{
+              opacity: !hasInteracted && !activeHoveredSpec ? 0.76 : 0,
+              y: !hasInteracted && !activeHoveredSpec ? 0 : 5,
+            }}
+            transition={{
+              duration: 0.42,
+              ease: [0.23, 1, 0.32, 1],
+              delay: !hasInteracted && !activeHoveredSpec ? 2.4 : 0,
+            }}
+            className="pointer-events-none absolute bottom-6 left-1/2 -translate-x-1/2 whitespace-nowrap font-sans text-[11px] sm:text-xs tracking-[0.06em] text-zinc-900/85"
+            style={{ textShadow: '0 1px 6px rgba(255, 255, 255, 0.82)' }}
+          >
+            Hover or click any object to explore
+          </motion.p>
 
           {/* Plain Centered Hover Label */}
           <div
@@ -1069,6 +1324,7 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
                 {selectedPanel === 'notebook' && <NotebookResumeStudio onClose={() => setSelectedPanel(null)} />}
                 {selectedPanel === 'ambient-sound' && <AmbientSoundPanel onClose={() => setSelectedPanel(null)} />}
                 {selectedPanel === 'basketball' && <TechStackPanel onClose={() => setSelectedPanel(null)} />}
+                {selectedPanel === 'arcade' && <ArcadeConsolePanel onClose={() => setSelectedPanel(null)} />}
                 {selectedPanel === 'rubiks-cube' && <RubiksCubeModal onClose={() => setSelectedPanel(null)} />}
                 {selectedPanel === 'smartphone' && <ContactPanel onClose={() => setSelectedPanel(null)} />}
                 {selectedPanel === 'globe' && <JourneyPanel onClose={() => setSelectedPanel(null)} />}

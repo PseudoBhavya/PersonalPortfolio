@@ -18,8 +18,8 @@ export const SUGGESTED_QUESTIONS: string[] = [
   'What has Bhavya built?',
   'Tell me about DevDebug AI.',
   'What technologies does he use?',
-  'Tell me about his hackathon experience.',
-  'What is he currently learning?',
+  'Tell me about his hackathons.',
+  'What is he learning?',
   'How can I contact him?',
 ];
 

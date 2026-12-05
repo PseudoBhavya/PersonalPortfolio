@@ -360,7 +360,12 @@ function addShadowMesh(
 
 export interface StudioRoomPropsHandle {
   root: THREE.Group;
-  updateAmbient: (elapsedSec: number, lampRamp: number, entranceActivity?: number) => void;
+  updateAmbient: (
+    elapsedSec: number,
+    lampRamp: number,
+    entranceActivity?: number,
+    reducedMotion?: boolean
+  ) => void;
   dispose: () => void;
 }
 
@@ -981,13 +986,19 @@ export function buildStudioRoomProps(tex: StudioRoomTextures): StudioRoomPropsHa
   const rightDeskPlantCanopy = new THREE.Group();
   buildTablePlant(0.73, -0.02, 0.056, 0.092, terracottaMat, 14, rightDeskPlantCanopy);
 
-  // 10f. Collectible Anime Figures on Matte Collector Plinths (3 themed desk figures)
+  // 10f. Collectible Anime Figures on Matte Collector Plinths (3 themed desk figures with idle animation pivots)
+  interface FigurineHandle {
+    bodyPivot: THREE.Group;
+    headPivot: THREE.Group;
+    accentPivot?: THREE.Object3D;
+  }
+
   const buildAnimeFigurine = (
     fx: number,
     fz: number,
     rotY: number,
     variant: 'shinobi' | 'mecha' | 'neko'
-  ) => {
+  ): FigurineHandle => {
     const figGrp = new THREE.Group();
     figGrp.position.set(fx, TABLE_Y, fz);
     figGrp.rotation.y = rotY;
@@ -996,7 +1007,7 @@ export function buildStudioRoomProps(tex: StudioRoomTextures): StudioRoomPropsHa
     const plinthRingMat = new THREE.MeshStandardMaterial({ color: '#272a33', roughness: 0.45, metalness: 0.4 });
     const baseRadius = variant === 'neko' ? 0.042 : 0.047;
 
-    // Two-stepped collector pedestal base
+    // Two-stepped collector pedestal base stays firmly planted on desk
     addShadowMesh(figGrp, new THREE.CylinderGeometry(baseRadius, baseRadius * 1.06, 0.01, 28), charcoalSteelMat, [
       0,
       0.005,
@@ -1007,6 +1018,11 @@ export function buildStudioRoomProps(tex: StudioRoomTextures): StudioRoomPropsHa
       0.012,
       0,
     ]);
+
+    const bodyPivot = new THREE.Group();
+    figGrp.add(bodyPivot);
+    const headPivot = new THREE.Group();
+    let accentPivot: THREE.Object3D | undefined;
 
     if (variant === 'shinobi') {
       const cloakMat = new THREE.MeshStandardMaterial({ color: '#1b1e29', roughness: 0.62, metalness: 0.15 });
@@ -1020,50 +1036,58 @@ export function buildStudioRoomProps(tex: StudioRoomTextures): StudioRoomPropsHa
       });
 
       // Stance legs & cloak skirt
-      addShadowMesh(figGrp, new THREE.CylinderGeometry(0.01, 0.012, 0.046, 12), cloakMat, [-0.013, 0.036, 0.002], [
+      addShadowMesh(bodyPivot, new THREE.CylinderGeometry(0.01, 0.012, 0.046, 12), cloakMat, [-0.013, 0.036, 0.002], [
         0,
         0,
         -0.08,
       ]);
-      addShadowMesh(figGrp, new THREE.CylinderGeometry(0.01, 0.012, 0.046, 12), cloakMat, [0.013, 0.036, -0.002], [
+      addShadowMesh(bodyPivot, new THREE.CylinderGeometry(0.01, 0.012, 0.046, 12), cloakMat, [0.013, 0.036, -0.002], [
         0,
         0,
         0.08,
       ]);
       // Torso & armored tunic
-      addShadowMesh(figGrp, new THREE.CylinderGeometry(0.022, 0.028, 0.052, 16), cloakMat, [0, 0.078, 0]);
-      // Flowing crimson scarf & tail
-      addShadowMesh(figGrp, new THREE.TorusGeometry(0.021, 0.007, 10, 20), scarfMat, [0, 0.102, 0], [Math.PI / 2, 0, 0]);
-      addShadowMesh(figGrp, new THREE.BoxGeometry(0.018, 0.054, 0.006), scarfMat, [-0.022, 0.082, -0.022], [
+      addShadowMesh(bodyPivot, new THREE.CylinderGeometry(0.022, 0.028, 0.052, 16), cloakMat, [0, 0.078, 0]);
+      // Flowing crimson scarf & tail pivot
+      addShadowMesh(bodyPivot, new THREE.TorusGeometry(0.021, 0.007, 10, 20), scarfMat, [0, 0.102, 0], [Math.PI / 2, 0, 0]);
+      const scarfPivot = new THREE.Group();
+      scarfPivot.position.set(-0.018, 0.102, -0.014);
+      addShadowMesh(scarfPivot, new THREE.BoxGeometry(0.018, 0.054, 0.006), scarfMat, [-0.004, -0.02, -0.008], [
         0.35,
         -0.25,
         0.22,
       ]);
+      bodyPivot.add(scarfPivot);
+      accentPivot = scarfPivot;
+
       // Arms
-      addShadowMesh(figGrp, new THREE.CapsuleGeometry(0.007, 0.028, 6, 10), cloakMat, [-0.026, 0.084, 0.004], [
+      addShadowMesh(bodyPivot, new THREE.CapsuleGeometry(0.007, 0.028, 6, 10), cloakMat, [-0.026, 0.084, 0.004], [
         -0.2,
         0,
         0.25,
       ]);
-      addShadowMesh(figGrp, new THREE.CapsuleGeometry(0.007, 0.028, 6, 10), cloakMat, [0.026, 0.084, 0.004], [
+      addShadowMesh(bodyPivot, new THREE.CapsuleGeometry(0.007, 0.028, 6, 10), cloakMat, [0.026, 0.084, 0.004], [
         -0.35,
         0,
         -0.25,
       ]);
-      // Head + spiky swept anime hair + glowing eyes
-      addShadowMesh(figGrp, new THREE.SphereGeometry(0.024, 18, 16), skinMat, [0, 0.128, 0.002]);
-      addShadowMesh(figGrp, new THREE.SphereGeometry(0.0265, 16, 14, 0, Math.PI * 2, 0, Math.PI * 0.62), hairMat, [
+      // Head + spiky swept anime hair + eyes on headPivot
+      headPivot.position.set(0, 0.114, 0);
+      addShadowMesh(headPivot, new THREE.SphereGeometry(0.024, 18, 16), skinMat, [0, 0.014, 0.002]);
+      addShadowMesh(headPivot, new THREE.SphereGeometry(0.0265, 16, 14, 0, Math.PI * 2, 0, Math.PI * 0.62), hairMat, [
         0,
-        0.132,
+        0.018,
         -0.003,
       ], [-0.25, 0, 0]);
-      addShadowMesh(figGrp, new THREE.ConeGeometry(0.009, 0.032, 6), hairMat, [-0.016, 0.148, -0.012], [-0.5, 0, 0.45]);
-      addShadowMesh(figGrp, new THREE.ConeGeometry(0.009, 0.034, 6), hairMat, [0.012, 0.151, -0.01], [-0.45, 0, -0.4]);
-      addShadowMesh(figGrp, new THREE.ConeGeometry(0.008, 0.026, 6), hairMat, [0, 0.142, 0.018], [0.95, 0, 0.12]);
-      addShadowMesh(figGrp, new THREE.BoxGeometry(0.007, 0.003, 0.003), eyeGlowMat, [-0.009, 0.126, 0.024]);
-      addShadowMesh(figGrp, new THREE.BoxGeometry(0.007, 0.003, 0.003), eyeGlowMat, [0.009, 0.126, 0.024]);
+      addShadowMesh(headPivot, new THREE.ConeGeometry(0.009, 0.032, 6), hairMat, [-0.016, 0.034, -0.012], [-0.5, 0, 0.45]);
+      addShadowMesh(headPivot, new THREE.ConeGeometry(0.009, 0.034, 6), hairMat, [0.012, 0.037, -0.01], [-0.45, 0, -0.4]);
+      addShadowMesh(headPivot, new THREE.ConeGeometry(0.008, 0.026, 6), hairMat, [0, 0.028, 0.018], [0.95, 0, 0.12]);
+      addShadowMesh(headPivot, new THREE.BoxGeometry(0.007, 0.003, 0.003), eyeGlowMat, [-0.009, 0.012, 0.024]);
+      addShadowMesh(headPivot, new THREE.BoxGeometry(0.007, 0.003, 0.003), eyeGlowMat, [0.009, 0.012, 0.024]);
+      bodyPivot.add(headPivot);
+
       // Katana hilt strapped diagonally on back
-      addShadowMesh(figGrp, new THREE.CylinderGeometry(0.0028, 0.0028, 0.092, 8), titaniumMat, [0.004, 0.102, -0.024], [
+      addShadowMesh(bodyPivot, new THREE.CylinderGeometry(0.0028, 0.0028, 0.092, 8), titaniumMat, [0.004, 0.102, -0.024], [
         0.15,
         0,
         -0.68,
@@ -1080,77 +1104,80 @@ export function buildStudioRoomProps(tex: StudioRoomTextures): StudioRoomPropsHa
       });
 
       // Mecha armored legs & chest core
-      addShadowMesh(figGrp, new THREE.BoxGeometry(0.018, 0.056, 0.02), armorWhiteMat, [-0.014, 0.042, 0], [0, 0, -0.05]);
-      addShadowMesh(figGrp, new THREE.BoxGeometry(0.018, 0.056, 0.02), armorWhiteMat, [0.014, 0.042, 0], [0, 0, 0.05]);
-      addShadowMesh(figGrp, new THREE.BoxGeometry(0.046, 0.048, 0.03), armorCobaltMat, [0, 0.092, 0]);
-      addShadowMesh(figGrp, new THREE.BoxGeometry(0.04, 0.022, 0.032), armorWhiteMat, [0, 0.072, 0.002]);
+      addShadowMesh(bodyPivot, new THREE.BoxGeometry(0.018, 0.056, 0.02), armorWhiteMat, [-0.014, 0.042, 0], [0, 0, -0.05]);
+      addShadowMesh(bodyPivot, new THREE.BoxGeometry(0.018, 0.056, 0.02), armorWhiteMat, [0.014, 0.042, 0], [0, 0, 0.05]);
+      addShadowMesh(bodyPivot, new THREE.BoxGeometry(0.046, 0.048, 0.03), armorCobaltMat, [0, 0.092, 0]);
+      addShadowMesh(bodyPivot, new THREE.BoxGeometry(0.04, 0.022, 0.032), armorWhiteMat, [0, 0.072, 0.002]);
       // Flared shoulder wing pylons (classic anime mecha silhouette)
-      addShadowMesh(figGrp, new THREE.BoxGeometry(0.014, 0.048, 0.024), armorCobaltMat, [-0.031, 0.114, -0.002], [
+      addShadowMesh(bodyPivot, new THREE.BoxGeometry(0.014, 0.048, 0.024), armorCobaltMat, [-0.031, 0.114, -0.002], [
         -0.1,
         0,
         0.22,
       ]);
-      addShadowMesh(figGrp, new THREE.BoxGeometry(0.014, 0.048, 0.024), armorCobaltMat, [0.031, 0.114, -0.002], [
+      addShadowMesh(bodyPivot, new THREE.BoxGeometry(0.014, 0.048, 0.024), armorCobaltMat, [0.031, 0.114, -0.002], [
         -0.1,
         0,
         -0.22,
       ]);
       // Arms
-      addShadowMesh(figGrp, new THREE.BoxGeometry(0.014, 0.044, 0.016), armorWhiteMat, [-0.031, 0.078, 0.005], [
+      addShadowMesh(bodyPivot, new THREE.BoxGeometry(0.014, 0.044, 0.016), armorWhiteMat, [-0.031, 0.078, 0.005], [
         -0.18,
         0,
         0.14,
       ]);
-      addShadowMesh(figGrp, new THREE.BoxGeometry(0.014, 0.044, 0.016), armorWhiteMat, [0.031, 0.078, 0.005], [
+      addShadowMesh(bodyPivot, new THREE.BoxGeometry(0.014, 0.044, 0.016), armorWhiteMat, [0.031, 0.078, 0.005], [
         -0.25,
         0,
         -0.14,
       ]);
-      // Helmet head + cyan visor slit + V-fin crest
-      addShadowMesh(figGrp, new THREE.BoxGeometry(0.032, 0.034, 0.034), armorWhiteMat, [0, 0.136, 0]);
-      addShadowMesh(figGrp, new THREE.BoxGeometry(0.022, 0.007, 0.004), visorCyanMat, [0, 0.136, 0.017]);
-      addShadowMesh(figGrp, new THREE.BoxGeometry(0.006, 0.03, 0.004), crestGoldMat, [-0.012, 0.156, 0.016], [
+      // Helmet head + cyan visor slit + V-fin crest on headPivot
+      headPivot.position.set(0, 0.122, 0);
+      addShadowMesh(headPivot, new THREE.BoxGeometry(0.032, 0.034, 0.034), armorWhiteMat, [0, 0.014, 0]);
+      addShadowMesh(headPivot, new THREE.BoxGeometry(0.022, 0.007, 0.004), visorCyanMat, [0, 0.014, 0.017]);
+      addShadowMesh(headPivot, new THREE.BoxGeometry(0.006, 0.03, 0.004), crestGoldMat, [-0.012, 0.034, 0.016], [
         0,
         0,
         0.58,
       ]);
-      addShadowMesh(figGrp, new THREE.BoxGeometry(0.006, 0.03, 0.004), crestGoldMat, [0.012, 0.156, 0.016], [
+      addShadowMesh(headPivot, new THREE.BoxGeometry(0.006, 0.03, 0.004), crestGoldMat, [0.012, 0.034, 0.016], [
         0,
         0,
         -0.58,
       ]);
+      bodyPivot.add(headPivot);
     } else {
       // Neko-headset chibi hoodie desk figure
       const hoodieMat = new THREE.MeshStandardMaterial({ color: '#7c6fa6', roughness: 0.6, metalness: 0.04 });
       const silverHairMat = new THREE.MeshStandardMaterial({ color: '#d8dee9', roughness: 0.38, metalness: 0.16 });
       const pastelEarMat = new THREE.MeshStandardMaterial({ color: '#f472b6', roughness: 0.45, metalness: 0.1 });
 
-      addShadowMesh(figGrp, new THREE.CylinderGeometry(0.009, 0.011, 0.036, 12), charcoalSteelMat, [-0.011, 0.031, 0]);
-      addShadowMesh(figGrp, new THREE.CylinderGeometry(0.009, 0.011, 0.036, 12), charcoalSteelMat, [0.011, 0.031, 0]);
-      addShadowMesh(figGrp, new THREE.CylinderGeometry(0.02, 0.028, 0.046, 16), hoodieMat, [0, 0.068, 0]);
-      addShadowMesh(figGrp, new THREE.CapsuleGeometry(0.0065, 0.022, 6, 10), hoodieMat, [-0.023, 0.072, 0.005], [
+      addShadowMesh(bodyPivot, new THREE.CylinderGeometry(0.009, 0.011, 0.036, 12), charcoalSteelMat, [-0.011, 0.031, 0]);
+      addShadowMesh(bodyPivot, new THREE.CylinderGeometry(0.009, 0.011, 0.036, 12), charcoalSteelMat, [0.011, 0.031, 0]);
+      addShadowMesh(bodyPivot, new THREE.CylinderGeometry(0.02, 0.028, 0.046, 16), hoodieMat, [0, 0.068, 0]);
+      addShadowMesh(bodyPivot, new THREE.CapsuleGeometry(0.0065, 0.022, 6, 10), hoodieMat, [-0.023, 0.072, 0.005], [
         -0.3,
         0,
         0.28,
       ]);
-      addShadowMesh(figGrp, new THREE.CapsuleGeometry(0.0065, 0.022, 6, 10), hoodieMat, [0.023, 0.072, 0.005], [
+      addShadowMesh(bodyPivot, new THREE.CapsuleGeometry(0.0065, 0.022, 6, 10), hoodieMat, [0.023, 0.072, 0.005], [
         -0.3,
         0,
         -0.28,
       ]);
-      // Oversized chibi anime head + silver hair + bangs + glossy eyes + neko-ear headset
-      addShadowMesh(figGrp, new THREE.SphereGeometry(0.026, 18, 16), skinMat, [0, 0.114, 0.002]);
-      addShadowMesh(figGrp, new THREE.SphereGeometry(0.0285, 16, 14, 0, Math.PI * 2, 0, Math.PI * 0.64), silverHairMat, [
+      // Oversized chibi anime head + silver hair + bangs + glossy eyes + neko-ear headset on headPivot
+      headPivot.position.set(0, 0.098, 0);
+      addShadowMesh(headPivot, new THREE.SphereGeometry(0.026, 18, 16), skinMat, [0, 0.016, 0.002]);
+      addShadowMesh(headPivot, new THREE.SphereGeometry(0.0285, 16, 14, 0, Math.PI * 2, 0, Math.PI * 0.64), silverHairMat, [
         0,
-        0.117,
+        0.019,
         -0.002,
       ], [-0.15, 0, 0]);
-      addShadowMesh(figGrp, new THREE.ConeGeometry(0.0075, 0.022, 6), silverHairMat, [-0.011, 0.129, 0.019], [
+      addShadowMesh(headPivot, new THREE.ConeGeometry(0.0075, 0.022, 6), silverHairMat, [-0.011, 0.031, 0.019], [
         0.95,
         0,
         0.22,
       ]);
-      addShadowMesh(figGrp, new THREE.ConeGeometry(0.0075, 0.022, 6), silverHairMat, [0.011, 0.129, 0.019], [
+      addShadowMesh(headPivot, new THREE.ConeGeometry(0.0075, 0.022, 6), silverHairMat, [0.011, 0.031, 0.019], [
         0.95,
         0,
         -0.22,
@@ -1161,28 +1188,29 @@ export function buildStudioRoomProps(tex: StudioRoomTextures): StudioRoomPropsHa
         emissiveIntensity: 0.75,
         roughness: 0.2,
       });
-      addShadowMesh(figGrp, new THREE.BoxGeometry(0.006, 0.005, 0.003), chibiEyeMat, [-0.009, 0.112, 0.026]);
-      addShadowMesh(figGrp, new THREE.BoxGeometry(0.006, 0.005, 0.003), chibiEyeMat, [0.009, 0.112, 0.026]);
-      addShadowMesh(figGrp, new THREE.TorusGeometry(0.029, 0.004, 8, 20, Math.PI), charcoalSteelMat, [0, 0.117, 0]);
-      addShadowMesh(figGrp, new THREE.ConeGeometry(0.0085, 0.018, 4), pastelEarMat, [-0.021, 0.145, 0.002], [
+      addShadowMesh(headPivot, new THREE.BoxGeometry(0.006, 0.005, 0.003), chibiEyeMat, [-0.009, 0.014, 0.026]);
+      addShadowMesh(headPivot, new THREE.BoxGeometry(0.006, 0.005, 0.003), chibiEyeMat, [0.009, 0.014, 0.026]);
+      addShadowMesh(headPivot, new THREE.TorusGeometry(0.029, 0.004, 8, 20, Math.PI), charcoalSteelMat, [0, 0.019, 0]);
+      addShadowMesh(headPivot, new THREE.ConeGeometry(0.0085, 0.018, 4), pastelEarMat, [-0.021, 0.047, 0.002], [
         0,
         0,
         0.34,
       ]);
-      addShadowMesh(figGrp, new THREE.ConeGeometry(0.0085, 0.018, 4), pastelEarMat, [0.021, 0.145, 0.002], [
+      addShadowMesh(headPivot, new THREE.ConeGeometry(0.0085, 0.018, 4), pastelEarMat, [0.021, 0.047, 0.002], [
         0,
         0,
         -0.34,
       ]);
+      bodyPivot.add(headPivot);
     }
 
     root.add(figGrp);
-    return figGrp;
+    return { bodyPivot, headPivot, accentPivot };
   };
 
-  buildAnimeFigurine(-0.86, 0.02, 0.42, 'shinobi');
-  buildAnimeFigurine(0.86, 0.08, -0.48, 'mecha');
-  buildAnimeFigurine(-0.68, -0.01, 0.3, 'neko');
+  const shinobiFig = buildAnimeFigurine(-0.86, 0.02, 0.42, 'shinobi');
+  const mechaFig = buildAnimeFigurine(0.86, 0.08, -0.48, 'mecha');
+  const nekoFig = buildAnimeFigurine(-0.68, -0.01, 0.3, 'neko');
 
   // 10g. Matte Stoneware Coffee Mug on Walnut Coaster (far left-front corner)
   const mugGrp = new THREE.Group();
@@ -1285,7 +1313,12 @@ export function buildStudioRoomProps(tex: StudioRoomTextures): StudioRoomPropsHa
   ]);
   root.add(penCupGrp);
 
-  const updateAmbient = (elapsedSec: number, lampRamp: number, entranceActivity = 0) => {
+  const updateAmbient = (
+    elapsedSec: number,
+    lampRamp: number,
+    entranceActivity = 0,
+    reducedMotion = false
+  ) => {
     const now = new Date();
     const sec = now.getSeconds() + now.getMilliseconds() / 1000;
     const min = now.getMinutes() + sec / 60;
@@ -1295,14 +1328,34 @@ export function buildStudioRoomProps(tex: StudioRoomTextures): StudioRoomPropsHa
     minuteHandPivot.rotation.z = -(min / 60) * Math.PI * 2;
     hourHandPivot.rotation.z = -(hr / 12) * Math.PI * 2;
 
-    // Gentle organic air-current sway across floor & tabletop plant canopies
-    plantCanopyGroup.rotation.z = Math.sin(elapsedSec * 0.72) * 0.01;
-    plantCanopyGroup.rotation.x = Math.cos(elapsedSec * 0.56) * 0.007;
-    leftDeskPlantCanopy.rotation.z = Math.sin(elapsedSec * 0.9 + 0.8) * 0.014;
-    rightDeskPlantCanopy.rotation.z = Math.cos(elapsedSec * 0.82 + 1.4) * 0.014;
+    if (!reducedMotion) {
+      // Gentle organic air-current sway across floor & tabletop plant canopies
+      plantCanopyGroup.rotation.z = Math.sin(elapsedSec * 0.72) * 0.01;
+      plantCanopyGroup.rotation.x = Math.cos(elapsedSec * 0.56) * 0.007;
+      leftDeskPlantCanopy.rotation.z = Math.sin(elapsedSec * 0.9 + 0.8) * 0.014;
+      rightDeskPlantCanopy.rotation.z = Math.cos(elapsedSec * 0.82 + 1.4) * 0.014;
 
-    // Smooth quiet kinetic turn on brass desk prism artifact
-    brassPrism.rotation.y = 0.6 + elapsedSec * 0.22;
+      // Smooth kinetic turn + float on brass desk prism artifact
+      brassPrism.rotation.y = 0.6 + elapsedSec * 0.28;
+      brassPrism.position.y = TABLE_Y + 0.056 + Math.sin(elapsedSec * 1.45) * 0.0025;
+
+      // Subtle living idle animations across the 3 collectible anime figures (no glow/glitter)
+      shinobiFig.bodyPivot.rotation.z = Math.sin(elapsedSec * 1.35) * 0.026;
+      shinobiFig.headPivot.rotation.y = Math.cos(elapsedSec * 0.95) * 0.075;
+      if (shinobiFig.accentPivot) {
+        shinobiFig.accentPivot.rotation.z = Math.sin(elapsedSec * 2.2) * 0.1;
+        shinobiFig.accentPivot.rotation.x = Math.cos(elapsedSec * 1.8) * 0.06;
+      }
+
+      mechaFig.headPivot.rotation.y = Math.sin(elapsedSec * 0.85 + 1.1) * 0.16;
+      mechaFig.bodyPivot.scale.y = 1 + Math.sin(elapsedSec * 1.7) * 0.014;
+
+      nekoFig.bodyPivot.position.y = Math.max(0, Math.sin(elapsedSec * 2.5)) * 0.0035;
+      nekoFig.headPivot.rotation.z = Math.sin(elapsedSec * 1.95 + 0.4) * 0.075;
+      nekoFig.headPivot.rotation.y = Math.cos(elapsedSec * 1.15) * 0.11;
+    } else {
+      brassPrism.position.y = TABLE_Y + 0.056;
+    }
 
     // Warm studio lamp + cool OLED TV wall-wash bias glow swell softly as camera settles
     const clampedRamp = Math.max(0, Math.min(1, lampRamp));
