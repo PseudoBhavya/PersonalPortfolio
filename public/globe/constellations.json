@@ -1,0 +1,357 @@
+{
+    "constellations": [
+        {
+            "id": "builder",
+            "name": "The Builder",
+            "subtitle": "Frontend and full stack",
+            "color": "#e8a948"
+        },
+        {
+            "id": "engine",
+            "name": "The Engine",
+            "subtitle": "Backend and data",
+            "color": "#6fa8dc"
+        },
+        {
+            "id": "oracle",
+            "name": "The Oracle",
+            "subtitle": "AI",
+            "color": "#b48ee0"
+        },
+        {
+            "id": "artist",
+            "name": "The Artist",
+            "subtitle": "3D and motion",
+            "color": "#7fd1b9"
+        },
+        {
+            "id": "operator",
+            "name": "The Operator",
+            "subtitle": "Cloud and automation",
+            "color": "#f08a5d"
+        },
+        {
+            "id": "captain",
+            "name": "The Captain",
+            "subtitle": "Leadership and sport",
+            "color": "#e06c75"
+        },
+        {
+            "id": "workshop",
+            "name": "The Workshop",
+            "subtitle": "Projects",
+            "color": "#ffffff"
+        }
+    ],
+    "stars": [
+        {
+            "id": "react",
+            "type": "skill",
+            "label": "React",
+            "constellation": "builder",
+            "description": "Frontend library used across my projects.",
+            "links": [
+                "nextjs",
+                "gravitas-ai",
+                "dilsetadka"
+            ]
+        },
+        {
+            "id": "nextjs",
+            "type": "skill",
+            "label": "Next.js",
+            "constellation": "builder",
+            "description": "My main full stack framework.",
+            "links": [
+                "react",
+                "typescript",
+                "devdebug-ai",
+                "portfolio"
+            ]
+        },
+        {
+            "id": "typescript",
+            "type": "skill",
+            "label": "TypeScript",
+            "constellation": "builder",
+            "description": "Typed JavaScript for safer code.",
+            "links": [
+                "nextjs",
+                "devdebug-ai",
+                "portfolio"
+            ]
+        },
+        {
+            "id": "tailwind",
+            "type": "skill",
+            "label": "Tailwind CSS",
+            "constellation": "builder",
+            "description": "Utility-first styling.",
+            "links": [
+                "devdebug-ai",
+                "gravitas-ai"
+            ]
+        },
+        {
+            "id": "express",
+            "type": "skill",
+            "label": "Node.js and Express",
+            "constellation": "engine",
+            "description": "Backend for Gravitas AI.",
+            "links": [
+                "gravitas-ai",
+                "postgresql",
+                "jwt"
+            ]
+        },
+        {
+            "id": "springboot",
+            "type": "skill",
+            "label": "Spring Boot",
+            "constellation": "engine",
+            "description": "Java backend for DilSeTadka.",
+            "links": [
+                "dilsetadka",
+                "postgresql",
+                "jwt",
+                "aws-cloud"
+            ]
+        },
+        {
+            "id": "postgresql",
+            "type": "skill",
+            "label": "PostgreSQL",
+            "constellation": "engine",
+            "description": "Relational database, hosted on Neon for DilSeTadka.",
+            "links": [
+                "express",
+                "springboot",
+                "dilsetadka",
+                "gravitas-ai"
+            ]
+        },
+        {
+            "id": "jwt",
+            "type": "skill",
+            "label": "JWT and OAuth",
+            "constellation": "engine",
+            "description": "Authentication and protected access.",
+            "links": [
+                "express",
+                "springboot",
+                "gravitas-ai"
+            ]
+        },
+        {
+            "id": "gemini",
+            "type": "skill",
+            "label": "Gemini API",
+            "constellation": "oracle",
+            "description": "AI model behind DevDebug AI and Gravitas AI.",
+            "links": [
+                "devdebug-ai",
+                "gravitas-ai",
+                "hackathon-cit"
+            ]
+        },
+        {
+            "id": "threejs",
+            "type": "skill",
+            "label": "Three.js",
+            "constellation": "artist",
+            "description": "The 3D desk scene of this portfolio.",
+            "links": [
+                "gsap",
+                "portfolio"
+            ]
+        },
+        {
+            "id": "gsap",
+            "type": "skill",
+            "label": "GSAP and Framer Motion",
+            "constellation": "artist",
+            "description": "Animation libraries.",
+            "links": [
+                "threejs",
+                "portfolio",
+                "devdebug-ai"
+            ]
+        },
+        {
+            "id": "aws-cloud",
+            "type": "skill",
+            "label": "AWS Cloud",
+            "constellation": "operator",
+            "description": "Cloud fundamentals from AWS Academy.",
+            "links": [
+                "cert-aws",
+                "springboot"
+            ]
+        },
+        {
+            "id": "uipath",
+            "type": "skill",
+            "label": "UiPath Studio",
+            "constellation": "operator",
+            "description": "Robotic process automation in Studio.",
+            "links": [
+                "cert-uipath-control-flow",
+                "cert-uipath-excel",
+                "excel-automation"
+            ]
+        },
+        {
+            "id": "excel-automation",
+            "type": "skill",
+            "label": "Excel automation",
+            "constellation": "operator",
+            "description": "Automating spreadsheet work with UiPath.",
+            "links": [
+                "uipath",
+                "cert-uipath-excel"
+            ]
+        },
+        {
+            "id": "cert-aws",
+            "type": "certification",
+            "label": "AWS Academy Cloud Foundations",
+            "constellation": "operator",
+            "issuer": "AWS Academy",
+            "year": "2026",
+            "date": "2026-12-02",
+            "hours": 20,
+            "description": "Training badge covering cloud fundamentals.",
+            "image": "certs/cert-aws-cloud-foundations.webp",
+            "verifyUrl": "https://www.credly.com/go/qXXRaYhi",
+            "links": [
+                "aws-cloud"
+            ]
+        },
+        {
+            "id": "cert-uipath-control-flow",
+            "type": "certification",
+            "label": "Control Flow in Studio (v2024.10)",
+            "constellation": "operator",
+            "issuer": "UiPath",
+            "year": "2026",
+            "date": "2026-04-08",
+            "description": "Diploma of completion.",
+            "image": "certs/cert-uipath-control-flow.webp",
+            "verifyUrl": "",
+            "links": [
+                "uipath"
+            ]
+        },
+        {
+            "id": "cert-uipath-excel",
+            "type": "certification",
+            "label": "Excel Automation with the Modern Experience in Studio (v2024.10)",
+            "constellation": "operator",
+            "issuer": "UiPath",
+            "year": "2026",
+            "date": "2026-04-07",
+            "description": "Diploma of completion.",
+            "image": "certs/cert-uipath-excel.webp",
+            "verifyUrl": "",
+            "links": [
+                "uipath",
+                "excel-automation"
+            ]
+        },
+        {
+            "id": "hackathon-cit",
+            "type": "achievement",
+            "label": "CIT Coimbatore Hackathon",
+            "constellation": "captain",
+            "year": "2025",
+            "description": "Top 5 nationally in a 24-hour sprint, building GravitasAI.",
+            "links": [
+                "gravitas-ai",
+                "gemini"
+            ]
+        },
+        {
+            "id": "class-rep",
+            "type": "achievement",
+            "label": "Class Representative",
+            "constellation": "captain",
+            "year": "2024",
+            "description": "Represent over 60 classmates in Computer Science at Christ University, Pune Lavasa.",
+            "links": []
+        },
+        {
+            "id": "esports",
+            "type": "achievement",
+            "label": "Esports Lead and Event Director",
+            "constellation": "captain",
+            "year": "2024",
+            "description": "Run campus gaming tournaments, from brackets to live match operations.",
+            "links": []
+        },
+        {
+            "id": "athletics",
+            "type": "achievement",
+            "label": "Athletics",
+            "constellation": "captain",
+            "year": "2023",
+            "description": "100m sprint and the college football team.",
+            "links": []
+        },
+        {
+            "id": "devdebug-ai",
+            "type": "project",
+            "label": "DevDebug AI",
+            "constellation": "workshop",
+            "description": "Upload a resume or link and get section-by-section scoring with suggested edits.",
+            "links": [
+                "nextjs",
+                "typescript",
+                "tailwind",
+                "gemini",
+                "gsap"
+            ]
+        },
+        {
+            "id": "gravitas-ai",
+            "type": "project",
+            "label": "Gravitas AI",
+            "constellation": "workshop",
+            "description": "Multi-agent assistant for email, tasks and wellness.",
+            "links": [
+                "react",
+                "express",
+                "postgresql",
+                "jwt",
+                "gemini",
+                "tailwind",
+                "hackathon-cit",
+                "uipath"
+            ]
+        },
+        {
+            "id": "dilsetadka",
+            "type": "project",
+            "label": "DilSeTadka",
+            "constellation": "workshop",
+            "description": "Full-stack restaurant and lodging platform with an admin dashboard.",
+            "links": [
+                "react",
+                "springboot",
+                "postgresql"
+            ]
+        },
+        {
+            "id": "portfolio",
+            "type": "project",
+            "label": "This portfolio",
+            "constellation": "workshop",
+            "description": "Interactive 3D desk portfolio.",
+            "links": [
+                "nextjs",
+                "typescript",
+                "threejs",
+                "gsap"
+            ]
+        }
+    ]
+}

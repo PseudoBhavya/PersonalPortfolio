@@ -13,10 +13,9 @@ interface PinkPantherSceneProps {
   snapshotRef: React.RefObject<CharacterControllerSnapshot>;
   onSingleClick?: () => void;
   onTripleClick?: () => void;
-  onFootballClick?: () => void;
+  onTriggerJuggle?: () => void;
   onCursorActivity?: () => void;
-  footballCount?: number;
-  footballHintVisible?: boolean;
+  isJuggling?: boolean;
 }
 
 /**
@@ -28,10 +27,9 @@ export const PinkPantherScene: React.FC<PinkPantherSceneProps> = ({
   snapshotRef,
   onSingleClick,
   onTripleClick,
-  onFootballClick,
+  onTriggerJuggle,
   onCursorActivity,
-  footballCount = 0,
-  footballHintVisible = false,
+  isJuggling = false,
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -40,17 +38,15 @@ export const PinkPantherScene: React.FC<PinkPantherSceneProps> = ({
   const callbacksRef = useRef({
     onSingleClick,
     onTripleClick,
-    onFootballClick,
     onCursorActivity,
   });
   useEffect(() => {
     callbacksRef.current = {
       onSingleClick,
       onTripleClick,
-      onFootballClick,
       onCursorActivity,
     };
-  }, [onSingleClick, onTripleClick, onFootballClick, onCursorActivity]);
+  }, [onSingleClick, onTripleClick, onCursorActivity]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -151,36 +147,30 @@ export const PinkPantherScene: React.FC<PinkPantherSceneProps> = ({
         }
       });
 
-    // Raycaster for direct 3D mesh clicks: football checked FIRST so it never triggers Pinky's click
+    // Raycaster for direct 3D mesh clicks on Pink Panther
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2();
     const recentClickTimes: number[] = [];
     let isHoveringPinky = false;
 
-    const hitTestTarget = (
+    const hitTestPinky = (
       clientX: number,
       clientY: number,
       target?: EventTarget | null
-    ): 'football' | 'pinky' | null => {
-      if (!rig) return null;
+    ): boolean => {
+      if (!rig) return false;
       if (
         target instanceof HTMLElement &&
         target.closest('button, a, input, textarea, [role="button"]')
       ) {
-        return null;
+        return false;
       }
       const rect = domEl.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return null;
+      if (rect.width <= 0 || rect.height <= 0) return false;
       pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
       pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointerNdc, camera);
-      if (raycaster.intersectObject(rig.football.group, true).length > 0) {
-        return 'football';
-      }
-      if (raycaster.intersectObject(rig.modelRoot, true).length > 0) {
-        return 'pinky';
-      }
-      return null;
+      return raycaster.intersectObject(rig.modelRoot, true).length > 0;
     };
 
     const onPointerMove = (e: PointerEvent) => {
@@ -194,7 +184,7 @@ export const PinkPantherScene: React.FC<PinkPantherSceneProps> = ({
       );
       callbacksRef.current.onCursorActivity?.();
 
-      const overCharacter = hitTestTarget(e.clientX, e.clientY, e.target) !== null;
+      const overCharacter = hitTestPinky(e.clientX, e.clientY, e.target);
       if (overCharacter !== isHoveringPinky) {
         isHoveringPinky = overCharacter;
         document.body.style.cursor = overCharacter ? 'pointer' : '';
@@ -203,13 +193,7 @@ export const PinkPantherScene: React.FC<PinkPantherSceneProps> = ({
 
     const onPointerUp = (e: PointerEvent) => {
       if (e.button !== 0) return;
-      const hit = hitTestTarget(e.clientX, e.clientY, e.target);
-      if (!hit) return;
-
-      if (hit === 'football') {
-        callbacksRef.current.onFootballClick?.();
-        return;
-      }
+      if (!hitTestPinky(e.clientX, e.clientY, e.target)) return;
 
       const now = performance.now();
       recentClickTimes.push(now);
@@ -339,14 +323,45 @@ export const PinkPantherScene: React.FC<PinkPantherSceneProps> = ({
           {loadError}
         </div>
       )}
-      {loaded && (footballCount > 0 || footballHintVisible) && (
-        <div className="pointer-events-none fixed right-6 sm:right-12 top-6 lg:top-8 z-20 flex items-center">
-          <span
-            data-testid="football-hud"
-            className="px-3 py-1.5 rounded bg-[#14161c] border border-zinc-800 text-[12px] font-medium tracking-[0.04em] text-zinc-200"
+      {loaded && onTriggerJuggle && (
+        <div className="pointer-events-auto fixed right-6 sm:right-10 top-6 lg:top-8 z-30 flex items-center">
+          <button
+            type="button"
+            data-testid="football-juggle-btn"
+            aria-label="Play 5-second football juggle"
+            title={isJuggling ? 'Juggling...' : 'Juggle football (5s)'}
+            disabled={isJuggling}
+            onClick={onTriggerJuggle}
+            className={`group flex h-11 w-11 items-center justify-center rounded-full border transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 ${
+              isJuggling
+                ? 'border-sky-400 bg-[#122645] text-white shadow-[0_0_20px_rgba(56,189,248,0.45)] scale-105'
+                : 'border-zinc-700/80 bg-[#111520] text-zinc-200 hover:border-sky-400/70 hover:bg-[#162036] hover:text-white active:scale-95'
+            }`}
           >
-            {footballCount > 0 ? `${footballCount}/5` : 'Tap the ball 5 times...'}
-          </span>
+            {/* Clean Crisp Classic Soccer / Football SVG Icon */}
+            <svg
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              aria-hidden="true"
+              className={isJuggling ? 'animate-spin' : 'transition-transform duration-200 group-hover:rotate-12'}
+              style={isJuggling ? { animationDuration: '1.1s' } : undefined}
+            >
+              <circle cx="12" cy="12" r="9.25" stroke="currentColor" strokeWidth="1.6" />
+              <polygon
+                points="12,7.2 15.8,10 14.3,14.5 9.7,14.5 8.2,10"
+                fill="currentColor"
+                fillOpacity="0.88"
+              />
+              <path
+                d="M12 2.75V7.2M20.8 9.2L15.8 10M17.5 19.3L14.3 14.5M6.5 19.3L9.7 14.5M3.2 9.2L8.2 10"
+                stroke="currentColor"
+                strokeWidth="1.3"
+                strokeLinecap="round"
+              />
+            </svg>
+          </button>
         </div>
       )}
     </div>

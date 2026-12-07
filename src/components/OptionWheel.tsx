@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useRef, useState, useCallback, useEffect } from 'react';
+import { playSoftClickSound, SELECT_SOUND_URL } from '@/lib/utils';
 import './OptionWheel.css';
 
 const DEFAULT_ITEMS = [
@@ -204,13 +205,17 @@ const OptionWheel: React.FC<OptionWheelProps> = ({
   }, [runFrame]);
 
   // Optional tick on selection change, throttled so fast scrolling can't spam
-  // it, and with playback failures (e.g. autoplay policies) silently ignored.
+  // it, and routed through Web Audio when using the tactile UI select sound.
   const playTick = useCallback(() => {
     const { soundUrl, soundVolume } = cfgRef.current;
     if (!soundUrl) return;
     const now = performance.now();
     if (now - lastTickRef.current < 70) return;
     lastTickRef.current = now;
+    if (soundUrl === SELECT_SOUND_URL) {
+      playSoftClickSound(Math.min(Math.max(soundVolume, 0), 1), true);
+      return;
+    }
     if (!audioRef.current || audioUrlRef.current !== soundUrl) {
       audioRef.current = new Audio(soundUrl);
       audioRef.current.preload = 'auto';
@@ -323,6 +328,17 @@ const OptionWheel: React.FC<OptionWheelProps> = ({
   useEffect(() => {
     applyTarget(targetRef.current, false);
   }, [items, fontSize, spacing, curve, tilt, blur, fade, minOpacity, side, loop, smoothing, applyTarget]);
+
+  useEffect(() => {
+    const cfg = cfgRef.current;
+    const clamped = Math.min(Math.max(defaultSelected, 0), Math.max(cfg.count - 1, 0));
+    if (clamped !== selectedRef.current) {
+      selectedRef.current = clamped;
+      setSelectedIndex(clamped);
+      targetRef.current = clamped;
+      startLoop();
+    }
+  }, [defaultSelected, startLoop]);
 
   useEffect(
     () => () => {

@@ -28,6 +28,8 @@ export interface PinkPantherRig {
     eyeRLidRotX: number;
     eyeLIrisRot: THREE.Euler;
     eyeRIrisRot: THREE.Euler;
+    eyeLScale: THREE.Vector3;
+    eyeRScale: THREE.Vector3;
     browLPosY: number;
     browRPosY: number;
     browLRotZ: number;
@@ -167,7 +169,7 @@ export async function createPinkPantherRig(maxAniso: number): Promise<PinkPanthe
   const { lid: eyeRLid, iris: eyeRIris } = splitEyeParts(eyeRGroup);
 
   const headTopLocalY = scaledBox.max.y - pivotAnchorY;
-  const football = createFootballProp(headTopLocalY, maxAniso);
+  const football = await createFootballProp(headTopLocalY, maxAniso);
   pivotGroup.add(football.group);
 
   return {
@@ -190,6 +192,8 @@ export async function createPinkPantherRig(maxAniso: number): Promise<PinkPanthe
       eyeRLidRotX: eyeRLid ? eyeRLid.rotation.x : 0,
       eyeLIrisRot: eyeLIris ? eyeLIris.rotation.clone() : new THREE.Euler(),
       eyeRIrisRot: eyeRIris ? eyeRIris.rotation.clone() : new THREE.Euler(),
+      eyeLScale: eyeLGroup ? eyeLGroup.scale.clone() : new THREE.Vector3(1, 1, 1),
+      eyeRScale: eyeRGroup ? eyeRGroup.scale.clone() : new THREE.Vector3(1, 1, 1),
       browLPosY: browL ? browL.position.y : 0,
       browRPosY: browR ? browR.position.y : 0,
       browLRotZ: browL ? browL.rotation.z : 0,

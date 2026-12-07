@@ -10,9 +10,6 @@ import { ArrowLeft } from 'lucide-react';
 import { playSoftClickSound } from '@/lib/utils';
 import { useAudio } from '@/context/AudioContext';
 
-const ProjectsPanel = lazy(() =>
-  import('./panels/ProjectsPanel').then((m) => ({ default: m.ProjectsPanel }))
-);
 const TechStackPanel = lazy(() => import('./panels/TechStackPanel'));
 const RubiksCubeModal = lazy(() =>
   import('./panels/RubiksCubeModal').then((m) => ({ default: m.RubiksCubeModal }))
@@ -52,6 +49,17 @@ import {
   getMarkerRevealFactor,
 } from './desk3d/deskEntranceAnimation';
 import { DeskIdleChoreographer } from './desk3d/deskIdleChoreography';
+import { BhavyaTvController, type TvUiSnapshot } from './desk3d/bhavyaTvController';
+import { buildTvRemoteProp, type TvRemoteHandle } from './desk3d/tvRemoteProp';
+import { TV_CONFIG, type TvGitHubRepoEntry } from '@/data/channels';
+import { BhavyaTvHud } from './tv/BhavyaTvHud';
+import {
+  ConstellationModeController,
+  type ConstellationPhase,
+} from './desk3d/constellationController';
+import { ConstellationHud } from './globe/ConstellationHud';
+import { ConstellationAudioController } from './globe/constellationAudio';
+import type { PlacedStar } from '@/data/constellations';
 
 interface DeskWorkspaceProps {
   onBack: () => void;
@@ -92,7 +100,13 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
   const [hoveredId, setHoveredId] = useState<Desk3DObjectId | null>(null);
   const [selectedPanel, setSelectedPanel] = useState<string | null>(null);
   const [sceneLoaded, setSceneLoaded] = useState(false);
-  const [hasInteracted, setHasInteracted] = useState(false);
+  const [tvSnapshot, setTvSnapshot] = useState<TvUiSnapshot | null>(null);
+  const [embedFallbackUrl, setEmbedFallbackUrl] = useState<string | null>(null);
+  const [constellationPhase, setConstellationPhase] = useState<ConstellationPhase>('closed');
+  const [hoveredSkyStar, setHoveredSkyStar] = useState<PlacedStar | null>(null);
+  const [selectedSkyStar, setSelectedSkyStar] = useState<PlacedStar | null>(null);
+  const [skyListViewOpen, setSkyListViewOpen] = useState(false);
+  const [skyMuted, setSkyMuted] = useState(false);
 
   const [showBallLoader, setShowBallLoader] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
@@ -113,6 +127,19 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
   const reducedMotionRef = useRef<boolean>(prefersReducedMotion);
   const musicActiveRef = useRef<boolean>(isPlaying && !isMuted);
   const idleCtrlRef = useRef<DeskIdleChoreographer | null>(null);
+  const tvCtrlRef = useRef<BhavyaTvController | null>(null);
+  const constellationCtrlRef = useRef<ConstellationModeController | null>(null);
+  const openConstellationRef = useRef<(() => void) | null>(null);
+  const exitConstellationRef = useRef<(() => void) | null>(null);
+  const exitConstellationImmediateRef = useRef<(() => void) | null>(null);
+  const selectSkyStarRef = useRef<((starId: string | null) => void) | null>(null);
+  const selectConstellationRef = useRef<((constellationId: string) => void) | null>(null);
+  const skyListViewOpenRef = useRef(false);
+  const skyAudioRef = useRef<ConstellationAudioController | null>(null);
+  const skyFadeRef = useRef<HTMLDivElement | null>(null);
+  const skyHoverLabelRef = useRef<HTMLDivElement | null>(null);
+  const constellationLabelRefs = useRef<Partial<Record<string, HTMLButtonElement | null>>>({});
+  const pendingDeepLiveRef = useRef(false);
   const startEntranceRef = useRef<(() => void) | null>(null);
   const markerRefs = useRef<Partial<Record<Desk3DObjectId, HTMLButtonElement | null>>>({});
   const markerRingRefs = useRef<Partial<Record<Desk3DObjectId, HTMLSpanElement | null>>>({});
@@ -120,6 +147,7 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
   const vignetteRef = useRef<HTMLDivElement | null>(null);
   const frameGuideRef = useRef<HTMLDivElement | null>(null);
   const controlsHintRef = useRef<HTMLSpanElement | null>(null);
+  const liveTvBoxRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     hoveredIdRef.current = hoveredId;
@@ -128,11 +156,21 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
   useEffect(() => {
     reducedMotionRef.current = prefersReducedMotion;
     idleCtrlRef.current?.setReducedMotion(prefersReducedMotion);
+    tvCtrlRef.current?.setReducedMotion(prefersReducedMotion);
+    constellationCtrlRef.current?.setReducedMotion(prefersReducedMotion);
   }, [prefersReducedMotion]);
 
   useEffect(() => {
     musicActiveRef.current = isPlaying && !isMuted;
   }, [isPlaying, isMuted]);
+
+  useEffect(() => {
+    skyListViewOpenRef.current = skyListViewOpen;
+  }, [skyListViewOpen]);
+
+  useEffect(() => {
+    skyAudioRef.current?.setMuted(skyMuted);
+  }, [skyMuted]);
 
   useEffect(() => {
     selectedPanelRef.current = selectedPanel;
@@ -148,7 +186,6 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
     playSoftClickSound(0.45);
     hoveredIdRef.current = null;
     setHoveredId(null);
-    setHasInteracted(true);
     setSelectedPanel(panelId);
   }, []);
 
@@ -160,12 +197,17 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
       if (id) {
         if (id === 'keyboard' || id === 'basketball' || id === 'tech-stack') setSelectedPanel('basketball');
         else if (id === 'rubiks-cube' || id === 'rubiks') setSelectedPanel('rubiks-cube');
-        else if (id === 'projects' || id === 'monitor' || id === 'left-monitor') setSelectedPanel('projects');
+        else if (id === 'projects' || id === 'monitor' || id === 'left-monitor') {
+          if (tvCtrlRef.current) {
+            tvCtrlRef.current.enterLiveMode();
+          } else {
+            pendingDeepLiveRef.current = true;
+          }
+        }
         else if (id === 'laptop' || id === 'profile' || id === 'about' || id === 'macbook') setSelectedPanel('laptop');
         else if (id === 'notebook' || id === 'typing' || id === 'challenge') setSelectedPanel('notebook');
         else if (id === 'smartphone' || id === 'contact' || id === 'phone') setSelectedPanel('smartphone');
         else if (id === 'headphones' || id === 'audio' || id === 'sound') setSelectedPanel('ambient-sound');
-        else if (id === 'globe' || id === 'journey') setSelectedPanel('globe');
       }
     };
     checkTargetPanel();
@@ -331,18 +373,123 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
     startDeskPreload();
 
     const loader = new GLTFLoader();
-    const loadGltfWithTimeout = (url: string, timeoutMs = 10_000) =>
+    const loadGltfOnce = (url: string, timeoutMs: number) =>
       Promise.race([
         loader.loadAsync(url),
         new Promise<never>((_, reject) =>
           window.setTimeout(() => reject(new Error(`Timeout loading ${url}`)), timeoutMs)
         ),
       ]);
+    const loadGltfWithTimeout = async (url: string, timeoutMs = 28_000) => {
+      try {
+        return await loadGltfOnce(url, timeoutMs);
+      } catch {
+        await new Promise((r) => window.setTimeout(r, 250));
+        return loadGltfOnce(url, timeoutMs);
+      }
+    };
 
     const liveObjects: LiveObjectEntry[] = [];
     const ambientObjects: AmbientDeskObjectEntry[] = [];
     const speakerFxList: SpeakerMusicFx[] = [];
     const interactiveRoots: THREE.Object3D[] = [];
+    let tvController: BhavyaTvController | null = null;
+    let tvRemote: TvRemoteHandle | null = null;
+    let laptopScreenTex: THREE.Texture | null = null;
+    let tvScreenWorldBounds: {
+      minX: number;
+      maxX: number;
+      minY: number;
+      maxY: number;
+      z: number;
+    } | null = null;
+    const skyAudio = new ConstellationAudioController();
+    skyAudioRef.current = skyAudio;
+
+    const constellationCtrl = new ConstellationModeController(
+      reducedMotionRef.current,
+      window.innerWidth < 768,
+      {
+        onPhaseChange: (phase) => {
+          if (!disposed) {
+            setConstellationPhase(phase);
+            if (phase === 'closed') {
+              setSkyListViewOpen(false);
+              skyAudio.stopAndCleanup();
+            }
+          }
+        },
+        onHoverStarChange: (star) => {
+          if (!disposed) setHoveredSkyStar(star);
+        },
+        onSelectStarChange: (star) => {
+          if (!disposed) {
+            setSelectedSkyStar(star);
+            if (star) {
+              skyAudio.markUserInteraction();
+              skyAudio.playChime();
+            }
+          }
+        },
+      }
+    );
+    constellationCtrlRef.current = constellationCtrl;
+    const globeWorldCenter = new THREE.Vector3(0.81, 0.94, -0.23);
+
+    openConstellationRef.current = () => {
+      if (constellationCtrl.isActive() || selectedPanelRef.current) return;
+      entranceCtrl.cancel();
+      tvController?.recordActivity();
+      if (tvController?.getSnapshot().liveMode) {
+        tvController.exitLiveMode();
+      }
+      idleChoreographer.setPaused(true);
+      hoveredIdRef.current = null;
+      setHoveredId(null);
+      setSkyListViewOpen(false);
+      controls.enabled = false;
+      void skyAudio.prepare();
+      skyAudio.markUserInteraction();
+      constellationCtrl.startEnter(camera, controls.target, globeWorldCenter);
+    };
+
+    exitConstellationRef.current = () => {
+      if (!constellationCtrl.isActive()) return;
+      setSkyListViewOpen(false);
+      skyAudio.stopAndCleanup();
+      constellationCtrl.startExit(camera, controls.target);
+      if (!constellationCtrl.isActive()) {
+        if (skyFadeRef.current) skyFadeRef.current.style.opacity = '0';
+        const prevDamp = controls.enableDamping;
+        controls.enableDamping = false;
+        controls.update();
+        controls.enableDamping = prevDamp;
+        controls.enabled = true;
+        idleChoreographer.setPaused(false);
+      }
+    };
+
+    exitConstellationImmediateRef.current = () => {
+      setSkyListViewOpen(false);
+      skyAudio.stopAndCleanup();
+      constellationCtrl.forceImmediateExit(camera, controls.target);
+      if (skyFadeRef.current) skyFadeRef.current.style.opacity = '0';
+      const prevDamp = controls.enableDamping;
+      controls.enableDamping = false;
+      controls.update();
+      controls.enableDamping = prevDamp;
+      controls.enabled = true;
+      idleChoreographer.setPaused(false);
+    };
+
+    selectSkyStarRef.current = (starId: string | null) => {
+      constellationCtrl.selectStar(starId);
+    };
+
+    selectConstellationRef.current = (constellationId: string) => {
+      constellationCtrl.flyToConstellation(constellationId);
+    };
+
     const idleChoreographer = new DeskIdleChoreographer(
       DESK_3D_OBJECTS.map((o) => o.id),
       reducedMotionRef.current
@@ -425,14 +572,32 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
           scene.add(tableGroup);
         }
 
-        // 3. Load and place all tabletop objects onto modern_table.glb (10s fail-safe per GLB)
-        const loadedResults = await Promise.allSettled(
-          DESK_3D_OBJECTS.map(async (spec) => {
-            const gltf = await loadGltfWithTimeout(spec.modelUrl);
-            return { spec, gltf };
-          })
+        // 3. Load tabletop objects + 3D TV remote in parallel (28s fail-safe; prioritize 29MB TV GLB first)
+        const prioritizedSpecs = [...DESK_3D_OBJECTS].sort((a, b) =>
+          a.id === 'projects' ? -1 : b.id === 'projects' ? 1 : 0
         );
+        const [loadedResults, remoteResult] = await Promise.all([
+          Promise.allSettled(
+            prioritizedSpecs.map(async (spec) => {
+              const gltf = await loadGltfWithTimeout(spec.modelUrl);
+              return { spec, gltf };
+            })
+          ),
+          loadGltfWithTimeout(TV_CONFIG.remote.model).then(
+            (gltf) => ({ status: 'fulfilled' as const, value: gltf }),
+            (reason) => ({ status: 'rejected' as const, reason })
+          ),
+        ]);
         if (disposed) return;
+
+        if (remoteResult.status === 'fulfilled') {
+          tvRemote = buildTvRemoteProp(
+            remoteResult.value,
+            TABLE_TOP_Y,
+            enhanceTextureQuality
+          );
+          scene.add(tvRemote.outerGroup);
+        }
 
         for (const result of loadedResults) {
           if (result.status !== 'fulfilled') continue;
@@ -521,6 +686,31 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
                     std.envMapIntensity = 1.05;
                     std.userData.origEmissive = std.emissive ? std.emissive.clone() : new THREE.Color(0x000000);
                     std.userData.origEmissiveIntensity = std.emissiveIntensity ?? 0;
+                    if (spec.id === 'profile' && std.name === 'Glass_-_Heavy_Color') {
+                      new THREE.TextureLoader().load('/images/pinky-laptop-atlas.jpg', (tex) => {
+                        if (disposed) {
+                          tex.dispose();
+                          return;
+                        }
+                        tex.flipY = false;
+                        tex.colorSpace = THREE.SRGBColorSpace;
+                        const maxA = renderer.capabilities.getMaxAnisotropy();
+                        tex.anisotropy = Math.min(8, maxA);
+                        tex.minFilter = THREE.LinearMipmapLinearFilter;
+                        tex.magFilter = THREE.LinearFilter;
+                        tex.needsUpdate = true;
+                        std.map?.dispose();
+                        std.map = tex;
+                        std.emissiveMap = tex;
+                        std.emissive = new THREE.Color('#ffffff');
+                        std.emissiveIntensity = 0.44;
+                        std.roughness = 0.14;
+                        std.needsUpdate = true;
+                        std.userData.origEmissive = std.emissive.clone();
+                        std.userData.origEmissiveIntensity = std.emissiveIntensity;
+                        laptopScreenTex = tex;
+                      });
+                    }
                     mats.push(std);
                   }
                 });
@@ -530,9 +720,49 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
 
           scene.add(outerGroup);
 
+          if (spec.id === 'projects') {
+            const matchedScreens: THREE.Mesh[] = [];
+            outerGroup.traverse((child) => {
+              if ((child as THREE.Mesh).isMesh) {
+                const m = child as THREE.Mesh;
+                const nm = m.name.toLowerCase();
+                if (nm === 'object_1_custom (1)_0' || nm.includes('object_1_custom')) {
+                  matchedScreens.push(m);
+                }
+              }
+            });
+            const tvScreen = matchedScreens[0] ?? null;
+            if (tvScreen) {
+              outerGroup.updateMatrixWorld(true);
+              const sb = new THREE.Box3().setFromObject(tvScreen);
+              tvScreenWorldBounds = {
+                minX: sb.min.x,
+                maxX: sb.max.x,
+                minY: sb.min.y,
+                maxY: sb.max.y,
+                z: sb.max.z,
+              };
+              tvController = new BhavyaTvController(
+                tvScreen,
+                outerGroup,
+                reducedMotionRef.current,
+                window.innerWidth < 768,
+                (snap) => {
+                  if (!disposed) setTvSnapshot(snap);
+                }
+              );
+              tvCtrlRef.current = tvController;
+            }
+          }
+
           if (spec.targetPanelId) {
             interactiveRoots.push(outerGroup);
             const finalBox = new THREE.Box3().setFromObject(innerPivot);
+            if (spec.id === 'globe') {
+              outerGroup.updateMatrixWorld(true);
+              const gBox = new THREE.Box3().setFromObject(outerGroup);
+              gBox.getCenter(globeWorldCenter);
+            }
             liveObjects.push({
               spec,
               outerGroup,
@@ -613,6 +843,22 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
           }
         }
 
+        // Hydrate GitHub Teletext channel + optional local sound list asynchronously
+        void fetch('/api/tv/github')
+          .then((r) => (r.ok ? r.json() : null))
+          .then((payload: { repos?: TvGitHubRepoEntry[]; availableSounds?: string[] } | null) => {
+            if (disposed || !payload) return;
+            if (Array.isArray(payload.availableSounds)) {
+              tvController?.setAvailableSounds(payload.availableSounds);
+            }
+            if (Array.isArray(payload.repos) && payload.repos.length > 0) {
+              tvController?.setRepos(payload.repos);
+            }
+          })
+          .catch(() => {
+            // Silently retain fallbackRepos from projects.json
+          });
+
         // Pre-sort reveal order left-to-right across tabletop for entrance ripple
         liveObjects.sort((a, b) => a.spec.position.x - b.spec.position.x);
 
@@ -622,6 +868,11 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
         renderer.render(scene, camera);
         if (!disposed) {
           startEntranceRef.current = () => {
+            tvController?.powerOn();
+            if (pendingDeepLiveRef.current) {
+              pendingDeepLiveRef.current = false;
+              tvController?.enterLiveMode();
+            }
             if (!skipIntro) {
               entranceCtrl.startEntrance(camera.aspect);
               idleChoreographer.start(3400);
@@ -650,12 +901,28 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2(-9, -9);
     let pointerDownPos: { x: number; y: number } | null = null;
+    let skyDownPos: { x: number; y: number } | null = null;
+    let skyDragLast: { x: number; y: number } | null = null;
 
     const findObjectId = (obj: THREE.Object3D | null): Desk3DObjectId | null => {
       let cur: THREE.Object3D | null = obj;
       while (cur) {
         if (cur.userData?.objectId) return cur.userData.objectId as Desk3DObjectId;
         cur = cur.parent;
+      }
+      return null;
+    };
+
+    const raycastRemoteButton = (clientX: number, clientY: number) => {
+      if (selectedPanelRef.current || !tvRemote || tvRemote.hitMeshes.length === 0) return null;
+      const rect = domEl.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return null;
+      pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointerNdc, camera);
+      const hits = raycaster.intersectObjects(tvRemote.hitMeshes, true);
+      if (hits.length > 0) {
+        return tvRemote.getActionForObject(hits[0].object);
       }
       return null;
     };
@@ -676,12 +943,48 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
     };
 
     const onPointerMove = (e: PointerEvent) => {
+      if (constellationCtrl.isActive()) {
+        if (constellationCtrl.getPhase() === 'sky') {
+          const rect = domEl.getBoundingClientRect();
+          if (skyDragLast) {
+            constellationCtrl.dragDelta(
+              e.clientX - skyDragLast.x,
+              e.clientY - skyDragLast.y,
+              rect.height || window.innerHeight
+            );
+            skyDragLast = { x: e.clientX, y: e.clientY };
+            domEl.style.cursor = 'grabbing';
+          } else {
+            const hov = constellationCtrl.updateHoverAtClient(e.clientX, e.clientY, rect, camera);
+            domEl.style.cursor = hov ? 'pointer' : 'grab';
+          }
+        }
+        return;
+      }
+      tvController?.recordActivity();
+      const isTvModal = Boolean(tvController?.getSnapshot().liveMode);
+      const remoteBtn = raycastRemoteButton(e.clientX, e.clientY);
+      tvRemote?.setHoveredAction(remoteBtn ? remoteBtn.action : null);
+
+      if (isTvModal) {
+        domEl.style.cursor = remoteBtn ? 'pointer' : 'default';
+        return;
+      }
       if (pointerDownPos) {
         if (!entranceCtrl.isDone() && Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) > 5) {
           entranceCtrl.cancel();
         }
         return;
       }
+      if (remoteBtn) {
+        if (hoveredIdRef.current !== null) {
+          hoveredIdRef.current = null;
+          setHoveredId(null);
+        }
+        domEl.style.cursor = 'pointer';
+        return;
+      }
+
       const hitId = raycastAtClient(e.clientX, e.clientY);
       if (hitId !== hoveredIdRef.current) {
         hoveredIdRef.current = hitId;
@@ -691,6 +994,11 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
     };
 
     const onPointerLeave = () => {
+      skyDownPos = null;
+      skyDragLast = null;
+      constellationCtrl.endDrag();
+      constellationCtrl.clearHover();
+      tvRemote?.setHoveredAction(null);
       if (hoveredIdRef.current !== null) {
         hoveredIdRef.current = null;
         setHoveredId(null);
@@ -699,34 +1007,118 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
     };
 
     const onPointerDown = (e: PointerEvent) => {
+      if (constellationCtrl.isActive()) {
+        if (constellationCtrl.getPhase() === 'sky' && e.button === 0) {
+          skyAudio.markUserInteraction();
+          skyDownPos = { x: e.clientX, y: e.clientY };
+          skyDragLast = { x: e.clientX, y: e.clientY };
+          constellationCtrl.beginDrag();
+          domEl.style.cursor = 'grabbing';
+        }
+        return;
+      }
+      tvController?.recordActivity();
+      const isTvModal = Boolean(tvController?.getSnapshot().liveMode);
       if (e.button === 0) {
+        tvController?.markUserInteracted();
         pointerDownPos = { x: e.clientX, y: e.clientY };
-      } else {
+      } else if (!isTvModal) {
         cancelEntranceOnUserInput();
       }
-      domEl.style.cursor = 'grabbing';
+      if (!isTvModal) {
+        domEl.style.cursor = 'grabbing';
+      }
     };
 
     const onPointerUp = (e: PointerEvent) => {
+      if (constellationCtrl.isActive()) {
+        const downPt = skyDownPos;
+        skyDownPos = null;
+        skyDragLast = null;
+        constellationCtrl.endDrag();
+        if (constellationCtrl.getPhase() === 'sky' && downPt && e.button === 0) {
+          const movedPx = Math.hypot(e.clientX - downPt.x, e.clientY - downPt.y);
+          const rect = domEl.getBoundingClientRect();
+          if (movedPx <= 6) {
+            constellationCtrl.handleClickAtClient(e.clientX, e.clientY, rect, camera);
+          }
+          const hov = constellationCtrl.updateHoverAtClient(e.clientX, e.clientY, rect, camera);
+          domEl.style.cursor = hov ? 'pointer' : 'grab';
+        } else {
+          domEl.style.cursor = 'grab';
+        }
+        return;
+      }
       const wasLeftClick = e.button === 0;
       const down = pointerDownPos;
       pointerDownPos = null;
 
+      const tvSnap = tvController?.getSnapshot();
+      const isTvModal = Boolean(tvSnap?.liveMode);
+
       if (!down || !wasLeftClick) {
-        domEl.style.cursor = raycastAtClient(e.clientX, e.clientY) ? 'pointer' : 'grab';
+        const rHover = raycastRemoteButton(e.clientX, e.clientY);
+        domEl.style.cursor = rHover || (!isTvModal && raycastAtClient(e.clientX, e.clientY)) ? 'pointer' : isTvModal ? 'default' : 'grab';
         return;
       }
 
       const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
       if (moved > 6) {
-        domEl.style.cursor = raycastAtClient(e.clientX, e.clientY) ? 'pointer' : 'grab';
+        const rHover = raycastRemoteButton(e.clientX, e.clientY);
+        domEl.style.cursor = rHover || (!isTvModal && raycastAtClient(e.clientX, e.clientY)) ? 'pointer' : isTvModal ? 'default' : 'grab';
+        return;
+      }
+
+      const remoteBtn = raycastRemoteButton(e.clientX, e.clientY);
+      if (remoteBtn && tvRemote) {
+        entranceCtrl.cancel();
+        tvController?.recordActivity();
+        tvRemote.triggerPress(remoteBtn.action);
+        if (remoteBtn.action === 'left') {
+          setEmbedFallbackUrl(null);
+          tvController?.prevChannel(Boolean(tvSnap?.liveMode));
+        } else if (remoteBtn.action === 'right') {
+          setEmbedFallbackUrl(null);
+          tvController?.nextChannel(Boolean(tvSnap?.liveMode));
+        } else if (remoteBtn.action === 'guide') {
+          tvController?.toggleGuide();
+        } else if (remoteBtn.action === 'back') {
+          if (tvSnap?.liveMode) {
+            tvController?.exitLiveMode();
+          } else if (tvSnap?.guideOpen) {
+            tvController?.toggleGuide(false);
+          }
+        } else if (remoteBtn.action === 'select') {
+          const act = tvController?.activateSelection();
+          if (!act || act === 'none') {
+            tvController?.nextChannel();
+          }
+        }
+        domEl.style.cursor = 'pointer';
+        return;
+      }
+
+      if (isTvModal) {
         return;
       }
 
       const hitId = raycastAtClient(e.clientX, e.clientY);
       if (hitId) {
         const entry = liveObjects.find((o) => o.spec.id === hitId);
-        if (entry?.spec.targetPanelId) {
+        if (entry?.spec.id === 'projects') {
+          entranceCtrl.cancel();
+          tvController?.recordActivity();
+          if (tvController) {
+            const snap = tvController.getSnapshot();
+            if (snap.guideOpen || snap.mode === 'teletext') {
+              tvController.activateSelection();
+            } else {
+              tvController.enterLiveMode();
+            }
+          }
+        } else if (entry?.spec.id === 'globe') {
+          openConstellationRef.current?.();
+        } else if (entry?.spec.targetPanelId) {
           entranceCtrl.cancel();
           openPanel(entry.spec.targetPanelId);
         }
@@ -734,11 +1126,15 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
       domEl.style.cursor = hitId ? 'pointer' : 'grab';
     };
 
+    const onActivityTouch = () => tvController?.recordActivity();
+    const onActivityWheel = () => tvController?.recordActivity();
     domEl.style.cursor = 'grab';
     domEl.addEventListener('pointermove', onPointerMove);
     domEl.addEventListener('pointerleave', onPointerLeave);
     domEl.addEventListener('pointerdown', onPointerDown);
     domEl.addEventListener('pointerup', onPointerUp);
+    domEl.addEventListener('touchstart', onActivityTouch, { passive: true });
+    domEl.addEventListener('wheel', onActivityWheel, { passive: true });
 
     const onResize = () => {
       if (!host) return;
@@ -747,15 +1143,114 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
       camera.aspect = w / Math.max(h, 1);
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      tvController?.setIsMobile(window.innerWidth < 768);
+      constellationCtrl.setIsMobile(window.innerWidth < 768);
     };
     window.addEventListener('resize', onResize);
 
-    // Free WASD / Arrow / Q / E keyboard camera movement + R to reset framing
+    // Free WASD / Q / E camera movement + R reset + Bhavya TV channel/teletext/live navigation
     const activeMoveKeys = new Set<string>();
     const onCameraKeyDown = (e: KeyboardEvent) => {
       if (selectedPanelRef.current) return;
+      if (constellationCtrl.isActive()) {
+        if (constellationCtrl.getPhase() !== 'sky') return;
+        skyAudio.markUserInteraction();
+
+        if (e.code === 'Escape') {
+          e.preventDefault();
+          if (skyListViewOpenRef.current) {
+            setSkyListViewOpen(false);
+          } else if (constellationCtrl.getSelectedStarId()) {
+            constellationCtrl.selectStar(null);
+          } else {
+            exitConstellationRef.current?.();
+          }
+          return;
+        }
+
+        if (!skyListViewOpenRef.current && e.code === 'Tab') {
+          e.preventDefault();
+          constellationCtrl.cycleStar(e.shiftKey ? -1 : 1);
+          return;
+        }
+
+        if (
+          !skyListViewOpenRef.current &&
+          e.code === 'Enter' &&
+          !(
+            document.activeElement instanceof HTMLButtonElement ||
+            document.activeElement instanceof HTMLAnchorElement
+          )
+        ) {
+          const targetStarId = constellationCtrl.getHoveredStarId();
+          if (targetStarId) {
+            e.preventDefault();
+            constellationCtrl.selectStar(targetStarId);
+          }
+        }
+        return;
+      }
       const tag = document.activeElement?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      tvController?.markUserInteracted();
+      tvController?.recordActivity();
+
+      const tvSnap = tvController?.getSnapshot();
+      if (tvSnap?.liveMode) {
+        if (e.code === 'Escape') {
+          e.preventDefault();
+          tvController?.exitLiveMode();
+        } else if (e.code === 'ArrowLeft') {
+          e.preventDefault();
+          tvController?.prevChannel(true);
+        } else if (e.code === 'ArrowRight') {
+          e.preventDefault();
+          tvController?.nextChannel(true);
+        }
+        return;
+      }
+
+      if (e.code === 'ArrowLeft') {
+        e.preventDefault();
+        entranceCtrl.cancel();
+        setEmbedFallbackUrl(null);
+        tvController?.prevChannel();
+        return;
+      }
+      if (e.code === 'ArrowRight') {
+        e.preventDefault();
+        entranceCtrl.cancel();
+        setEmbedFallbackUrl(null);
+        tvController?.nextChannel();
+        return;
+      }
+      if (e.code === 'ArrowUp') {
+        e.preventDefault();
+        tvController?.moveSelection(-1);
+        return;
+      }
+      if (e.code === 'ArrowDown') {
+        e.preventDefault();
+        tvController?.moveSelection(1);
+        return;
+      }
+      if (e.code === 'KeyG' && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault();
+        tvController?.toggleGuide();
+        return;
+      }
+      if (e.code === 'Enter') {
+        const act = tvController?.activateSelection();
+        if (act && act !== 'none') {
+          e.preventDefault();
+        }
+        return;
+      }
+      if (e.code === 'Escape' && tvSnap?.guideOpen) {
+        e.preventDefault();
+        tvController?.toggleGuide(false);
+        return;
+      }
       if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey) {
         entranceCtrl.triggerReset(camera, controls.target, camera.aspect);
         return;
@@ -767,10 +1262,6 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
         e.code === 'KeyD' ||
         e.code === 'KeyQ' ||
         e.code === 'KeyE' ||
-        e.code === 'ArrowUp' ||
-        e.code === 'ArrowDown' ||
-        e.code === 'ArrowLeft' ||
-        e.code === 'ArrowRight' ||
         e.code === 'ShiftLeft' ||
         e.code === 'ShiftRight'
       ) {
@@ -797,6 +1288,14 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
 
     const tmpCamPos = new THREE.Vector3();
     const tmpCamTarget = new THREE.Vector3();
+    const savedLiveCamPos = new THREE.Vector3();
+    const savedLiveTarget = new THREE.Vector3();
+    const liveGoalCamPos = new THREE.Vector3();
+    const liveGoalTarget = new THREE.Vector3();
+    const tlProj = new THREE.Vector3();
+    const brProj = new THREE.Vector3();
+    let wasLiveMode = false;
+    let liveReturnTimer = 0;
     let musicLevel = 0;
 
     const animate = (now: number) => {
@@ -805,17 +1304,52 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
       const elapsedSec = now / 1000;
       prevTime = now;
 
-      if (!selectedPanelRef.current && activeMoveKeys.size > 0) {
+      const isLiveTv = Boolean(tvController?.getSnapshot().liveMode);
+
+      if (constellationCtrl.isActive()) {
+        activeMoveKeys.clear();
+        controls.enabled = false;
+        tvController?.updateFrame(now, true);
+        const viewW = host.clientWidth || window.innerWidth;
+        const viewH = host.clientHeight || window.innerHeight;
+        const skyStep = constellationCtrl.step(
+          dt,
+          now,
+          camera,
+          controls.target,
+          skyHoverLabelRef.current,
+          viewW,
+          viewH,
+          constellationLabelRefs.current
+        );
+        if (skyFadeRef.current) {
+          skyFadeRef.current.style.opacity = skyStep.fadeOpacity.toFixed(3);
+        }
+        if (skyStep.justExited) {
+          const prevDamp = controls.enableDamping;
+          controls.enableDamping = false;
+          controls.update();
+          controls.enableDamping = prevDamp;
+          controls.enabled = true;
+          idleChoreographer.setPaused(false);
+          renderer.render(scene, camera);
+          return;
+        }
+        renderer.render(skyStep.renderScene ?? scene, camera);
+        return;
+      }
+
+      if (!selectedPanelRef.current && !isLiveTv && activeMoveKeys.size > 0) {
         camera.getWorldDirection(forwardVec);
         forwardVec.y = 0;
         if (forwardVec.lengthSq() > 1e-6) forwardVec.normalize();
         rightVec.crossVectors(forwardVec, upVec).normalize();
 
         moveDelta.set(0, 0, 0);
-        if (activeMoveKeys.has('KeyW') || activeMoveKeys.has('ArrowUp')) moveDelta.add(forwardVec);
-        if (activeMoveKeys.has('KeyS') || activeMoveKeys.has('ArrowDown')) moveDelta.sub(forwardVec);
-        if (activeMoveKeys.has('KeyD') || activeMoveKeys.has('ArrowRight')) moveDelta.add(rightVec);
-        if (activeMoveKeys.has('KeyA') || activeMoveKeys.has('ArrowLeft')) moveDelta.sub(rightVec);
+        if (activeMoveKeys.has('KeyW')) moveDelta.add(forwardVec);
+        if (activeMoveKeys.has('KeyS')) moveDelta.sub(forwardVec);
+        if (activeMoveKeys.has('KeyD')) moveDelta.add(rightVec);
+        if (activeMoveKeys.has('KeyA')) moveDelta.sub(rightVec);
         if (activeMoveKeys.has('KeyE')) moveDelta.y += 1;
         if (activeMoveKeys.has('KeyQ')) moveDelta.y -= 1;
 
@@ -825,17 +1359,57 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
           camera.position.add(moveDelta);
           controls.target.add(moveDelta);
         }
-      } else if (selectedPanelRef.current && activeMoveKeys.size > 0) {
+      } else if ((selectedPanelRef.current || isLiveTv) && activeMoveKeys.size > 0) {
         activeMoveKeys.clear();
       }
 
-      controls.enabled = !selectedPanelRef.current;
+      controls.enabled = !selectedPanelRef.current && !isLiveTv && liveReturnTimer <= 0;
       if (selectedPanelRef.current) {
+        tvController?.updateFrame(now, true);
         return;
       }
 
+      if (isLiveTv && !wasLiveMode) {
+        entranceCtrl.cancel();
+        savedLiveCamPos.copy(camera.position);
+        savedLiveTarget.copy(controls.target);
+        wasLiveMode = true;
+        liveReturnTimer = 0;
+      } else if (!isLiveTv && wasLiveMode) {
+        wasLiveMode = false;
+        liveReturnTimer = reducedMotionRef.current ? 0.01 : 0.72;
+      }
+
       const stepRes = entranceCtrl.step(dt, camera, controls.target);
-      if (stepRes.cameraDriven) {
+      if (isLiveTv && tvScreenWorldBounds) {
+        const cx = (tvScreenWorldBounds.minX + tvScreenWorldBounds.maxX) * 0.5;
+        const cy = (tvScreenWorldBounds.minY + tvScreenWorldBounds.maxY) * 0.5;
+        const goalZ = Math.max(0.52, tvScreenWorldBounds.z + 1.44);
+        liveGoalCamPos.set(cx, cy, goalZ);
+        liveGoalTarget.set(cx, cy, tvScreenWorldBounds.z);
+        const damp = reducedMotionRef.current ? 1 : 1 - Math.exp(-8.5 * dt);
+        camera.position.lerp(liveGoalCamPos, damp);
+        controls.target.lerp(liveGoalTarget, damp);
+        camera.lookAt(controls.target);
+      } else if (liveReturnTimer > 0 && !stepRes.cameraDriven) {
+        const damp = reducedMotionRef.current ? 1 : 1 - Math.exp(-7.5 * dt);
+        camera.position.lerp(savedLiveCamPos, damp);
+        controls.target.lerp(savedLiveTarget, damp);
+        camera.lookAt(controls.target);
+        liveReturnTimer -= dt;
+        if (liveReturnTimer <= 0 || reducedMotionRef.current) {
+          liveReturnTimer = 0;
+          camera.position.copy(savedLiveCamPos);
+          controls.target.copy(savedLiveTarget);
+          const prevDamp = controls.enableDamping;
+          controls.enableDamping = false;
+          controls.update();
+          camera.position.copy(savedLiveCamPos);
+          controls.target.copy(savedLiveTarget);
+          controls.update();
+          controls.enableDamping = prevDamp;
+        }
+      } else if (stepRes.cameraDriven) {
         camera.lookAt(controls.target);
       } else if (stepRes.justCompletedEntrance) {
         // Flush any stale OrbitControls damping delta/panOffset before locking the settled pose
@@ -853,7 +1427,7 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
       }
 
       // Strictly clamp camera inside the room bounds so user cannot zoom out of the room
-      if (!stepRes.cameraDriven) {
+      if (!stepRes.cameraDriven && !isLiveTv && liveReturnTimer <= 0) {
         camera.position.x = THREE.MathUtils.clamp(camera.position.x, -1.75, 1.75);
         camera.position.y = THREE.MathUtils.clamp(camera.position.y, 0.72, 2.55);
         camera.position.z = THREE.MathUtils.clamp(camera.position.z, 0.35, 2.68);
@@ -1076,6 +1650,28 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
         hoverLabelRef.current.style.opacity = '0';
       }
 
+      tvRemote?.update(dt);
+      tvController?.updateFrame(now, Boolean(selectedPanelRef.current));
+
+      if (isLiveTv && tvScreenWorldBounds && liveTvBoxRef.current) {
+        camera.updateMatrixWorld();
+        tlProj.set(tvScreenWorldBounds.minX, tvScreenWorldBounds.maxY, tvScreenWorldBounds.z).project(camera);
+        brProj.set(tvScreenWorldBounds.maxX, tvScreenWorldBounds.minY, tvScreenWorldBounds.z).project(camera);
+        const leftPx = Math.max(8, (tlProj.x * 0.5 + 0.5) * viewW);
+        const topPx = Math.max(8, (-tlProj.y * 0.5 + 0.5) * viewH);
+        const rightPx = Math.min(viewW - 8, (brProj.x * 0.5 + 0.5) * viewW);
+        const bottomPx = Math.min(viewH - 8, (-brProj.y * 0.5 + 0.5) * viewH);
+        const boxW = Math.max(240, rightPx - leftPx);
+        const boxH = Math.max(160, bottomPx - topPx);
+        const settled = reducedMotionRef.current || camera.position.distanceTo(liveGoalCamPos) < 0.24;
+        liveTvBoxRef.current.style.left = `${leftPx.toFixed(1)}px`;
+        liveTvBoxRef.current.style.top = `${topPx.toFixed(1)}px`;
+        liveTvBoxRef.current.style.width = `${boxW.toFixed(1)}px`;
+        liveTvBoxRef.current.style.height = `${boxH.toFixed(1)}px`;
+        liveTvBoxRef.current.style.opacity = settled ? '1' : '0';
+        liveTvBoxRef.current.style.pointerEvents = settled ? 'auto' : 'none';
+      }
+
       renderer.render(scene, camera);
     };
 
@@ -1091,6 +1687,8 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
       window.removeEventListener('keyup', onCameraKeyUp);
       window.removeEventListener('blur', clearMoveKeys);
       domEl.removeEventListener('wheel', cancelEntranceOnUserInput, { capture: true });
+      domEl.removeEventListener('wheel', onActivityWheel);
+      domEl.removeEventListener('touchstart', onActivityTouch);
       domEl.removeEventListener('pointermove', onPointerMove);
       domEl.removeEventListener('pointerleave', onPointerLeave);
       domEl.removeEventListener('pointerdown', onPointerDown);
@@ -1098,6 +1696,20 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
       controls.dispose();
       envRT.dispose();
       speakerFxList.forEach((fx) => fx.dispose());
+      tvRemote?.dispose();
+      tvController?.dispose();
+      tvCtrlRef.current = null;
+      laptopScreenTex?.dispose();
+      laptopScreenTex = null;
+      constellationCtrl.dispose();
+      constellationCtrlRef.current = null;
+      skyAudio.stopAndCleanup();
+      skyAudioRef.current = null;
+      openConstellationRef.current = null;
+      exitConstellationRef.current = null;
+      exitConstellationImmediateRef.current = null;
+      selectSkyStarRef.current = null;
+      selectConstellationRef.current = null;
       roomPropsHandle?.dispose();
       Object.values(studioTextures).forEach((t) => t.dispose());
       if (domEl.parentNode) domEl.parentNode.removeChild(domEl);
@@ -1108,6 +1720,8 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
 
   const interactiveSpecs = DESK_3D_OBJECTS.filter((o) => Boolean(o.targetPanelId));
   const activeHoveredSpec = interactiveSpecs.find((o) => o.id === hoveredId) ?? null;
+  const isTvOverlayActive = Boolean(tvSnapshot?.liveMode);
+  const isConstellationActive = constellationPhase !== 'closed';
 
   return (
     <div
@@ -1116,6 +1730,7 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
     >
       {/* Top Navigation Bar: Plain Back Text Link + Quiet Free Camera Hint */}
       {loaderRevealed &&
+        !isConstellationActive &&
         selectedPanel !== 'notebook' &&
         selectedPanel !== 'smartphone' &&
         selectedPanel !== 'globe' &&
@@ -1123,7 +1738,13 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
           <div className="absolute top-6 inset-x-6 sm:inset-x-8 z-[60] flex items-center justify-between pointer-events-none">
             <button
               type="button"
-              onClick={selectedPanel ? () => setSelectedPanel(null) : onBack}
+              onClick={
+                selectedPanel
+                  ? () => setSelectedPanel(null)
+                  : tvSnapshot?.liveMode
+                    ? () => tvCtrlRef.current?.exitLiveMode()
+                    : onBack
+              }
               className={`pointer-events-auto group inline-flex items-center gap-2 text-sm font-medium transition-colors duration-150 cursor-pointer ${selectedPanel
                 ? 'text-zinc-300 hover:text-white'
                 : 'text-zinc-700 hover:text-zinc-950'
@@ -1133,7 +1754,7 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
               <ArrowLeft className="w-4 h-4 transition-transform duration-150 group-hover:-translate-x-0.5" />
               <span>Back</span>
             </button>
-            {!selectedPanel && sceneLoaded && (
+            {!selectedPanel && !isTvOverlayActive && sceneLoaded && (
               <span
                 ref={controlsHintRef}
                 className="hidden sm:inline text-xs font-medium tracking-[0.04em] text-zinc-900/90 opacity-0"
@@ -1153,7 +1774,7 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
       />
 
       {/* Full-Page Optical Neutral Density (ND) Graduated Glass Filter (post-Welcome page) */}
-      {loaderRevealed && (
+      {loaderRevealed && !isConstellationActive && (
         <div
           aria-hidden="true"
           className="pointer-events-none fixed inset-0 z-[58]"
@@ -1165,7 +1786,7 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
       )}
 
       {/* Entrance Visual Effects: Cinema Peripheral Vignette & Architectural Framing Guides */}
-      {sceneLoaded && !selectedPanel && (
+      {sceneLoaded && !selectedPanel && !isConstellationActive && (
         <>
           <div
             ref={vignetteRef}
@@ -1188,7 +1809,7 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
       )}
 
       {/* Screen-Projected Minimal Markers & Clean Object Name Label (Above WebGL Canvas) */}
-      {loaderRevealed && sceneLoaded && !selectedPanel && (
+      {loaderRevealed && sceneLoaded && !selectedPanel && !isTvOverlayActive && !isConstellationActive && (
         <div className="absolute inset-0 pointer-events-none z-20 overflow-hidden">
           {interactiveSpecs.map((spec, idx) => {
             const isHovered = hoveredId === spec.id;
@@ -1203,7 +1824,22 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
                 }}
                 onFocus={() => setHoveredId(spec.id)}
                 onBlur={() => setHoveredId((curr) => (curr === spec.id ? null : curr))}
-                onClick={() => spec.targetPanelId && openPanel(spec.targetPanelId)}
+                onClick={() => {
+                  if (spec.id === 'projects') {
+                    tvCtrlRef.current?.markUserInteracted();
+                    tvCtrlRef.current?.recordActivity();
+                    const snap = tvCtrlRef.current?.getSnapshot();
+                    if (snap?.guideOpen || snap?.mode === 'teletext') {
+                      tvCtrlRef.current?.activateSelection();
+                    } else {
+                      tvCtrlRef.current?.enterLiveMode();
+                    }
+                  } else if (spec.id === 'globe') {
+                    openConstellationRef.current?.();
+                  } else if (spec.targetPanelId) {
+                    openPanel(spec.targetPanelId);
+                  }
+                }}
                 className="pointer-events-none absolute left-0 top-0 p-1 outline-none opacity-0"
               >
                 <span
@@ -1237,24 +1873,6 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
             );
           })}
 
-          {/* Subtle Framer Motion Idle Prompt Before First Click (zero glass/glow) */}
-          <motion.p
-            initial={{ opacity: 0, y: 5 }}
-            animate={{
-              opacity: !hasInteracted && !activeHoveredSpec ? 0.76 : 0,
-              y: !hasInteracted && !activeHoveredSpec ? 0 : 5,
-            }}
-            transition={{
-              duration: 0.42,
-              ease: [0.23, 1, 0.32, 1],
-              delay: !hasInteracted && !activeHoveredSpec ? 2.4 : 0,
-            }}
-            className="pointer-events-none absolute bottom-6 left-1/2 -translate-x-1/2 whitespace-nowrap font-sans text-[11px] sm:text-xs tracking-[0.06em] text-zinc-900/85"
-            style={{ textShadow: '0 1px 6px rgba(255, 255, 255, 0.82)' }}
-          >
-            Hover or click any object to explore
-          </motion.p>
-
           {/* Plain Centered Hover Label */}
           <div
             ref={hoverLabelRef}
@@ -1272,6 +1890,88 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
           </div>
         </div>
       )}
+
+      {/* Bhavya TV OSD, Centered Controls/Instructions & Live TV Overlay */}
+      {loaderRevealed && sceneLoaded && !selectedPanel && !isConstellationActive && (
+        <BhavyaTvHud
+          snapshot={tvSnapshot}
+          liveBoxRef={liveTvBoxRef}
+          embedFallbackUrl={embedFallbackUrl}
+          onDismissEmbedFallback={() => setEmbedFallbackUrl(null)}
+          onPrevChannel={() => {
+            tvCtrlRef.current?.markUserInteracted();
+            tvCtrlRef.current?.recordActivity();
+            setEmbedFallbackUrl(null);
+            tvCtrlRef.current?.prevChannel(Boolean(tvCtrlRef.current?.getSnapshot().liveMode));
+          }}
+          onNextChannel={() => {
+            tvCtrlRef.current?.markUserInteracted();
+            tvCtrlRef.current?.recordActivity();
+            setEmbedFallbackUrl(null);
+            tvCtrlRef.current?.nextChannel(Boolean(tvCtrlRef.current?.getSnapshot().liveMode));
+          }}
+          onJumpChannel={(chNum) => {
+            tvCtrlRef.current?.markUserInteracted();
+            tvCtrlRef.current?.recordActivity();
+            setEmbedFallbackUrl(null);
+            tvCtrlRef.current?.jumpToChannel(chNum, true);
+          }}
+          onEnterLive={() => {
+            tvCtrlRef.current?.markUserInteracted();
+            tvCtrlRef.current?.recordActivity();
+            tvCtrlRef.current?.activateSelection();
+          }}
+          onExitLive={() => {
+            tvCtrlRef.current?.markUserInteracted();
+            tvCtrlRef.current?.recordActivity();
+            tvCtrlRef.current?.exitLiveMode();
+          }}
+          onToggleGuide={() => {
+            tvCtrlRef.current?.markUserInteracted();
+            tvCtrlRef.current?.recordActivity();
+            tvCtrlRef.current?.toggleGuide();
+          }}
+          onIframeFallback={(proj) => {
+            tvCtrlRef.current?.exitLiveMode();
+            if (proj.liveUrl) {
+              setEmbedFallbackUrl(proj.liveUrl);
+            }
+          }}
+        />
+      )}
+
+      {/* Constellation Mode Night Sky HUD & Dark Transition Overlay */}
+      <ConstellationHud
+        phase={constellationPhase}
+        fadeRef={skyFadeRef}
+        hoverLabelRef={skyHoverLabelRef}
+        constellationLabelRefs={constellationLabelRefs}
+        hoveredStar={hoveredSkyStar}
+        selectedStar={selectedSkyStar}
+        listViewOpen={skyListViewOpen}
+        muted={skyMuted}
+        onToggleListView={() => {
+          skyAudioRef.current?.markUserInteraction();
+          setSkyListViewOpen((prev) => !prev);
+        }}
+        onToggleMute={() => {
+          skyAudioRef.current?.markUserInteraction();
+          setSkyMuted((prev) => !prev);
+        }}
+        onSelectStar={(starId) => {
+          skyAudioRef.current?.markUserInteraction();
+          selectSkyStarRef.current?.(starId);
+        }}
+        onSelectConstellation={(id) => {
+          skyAudioRef.current?.markUserInteraction();
+          selectConstellationRef.current?.(id);
+        }}
+        onOpenJourney={() => {
+          exitConstellationImmediateRef.current?.();
+          openPanel('globe');
+        }}
+        onExit={() => exitConstellationRef.current?.()}
+      />
 
       {/* Interactive Ball-Pit Physics Loader (flat dark surface, zero glow/blur) */}
       {showBallLoader && !selectedPanel && (
@@ -1319,7 +2019,6 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
           >
             <div className="flex-1 h-full w-full overflow-hidden flex items-center justify-center">
               <Suspense fallback={null}>
-                {selectedPanel === 'projects' && <ProjectsPanel onClose={() => setSelectedPanel(null)} />}
                 {selectedPanel === 'laptop' && <AboutPanel onClose={() => setSelectedPanel(null)} />}
                 {selectedPanel === 'notebook' && <NotebookResumeStudio onClose={() => setSelectedPanel(null)} />}
                 {selectedPanel === 'ambient-sound' && <AmbientSoundPanel onClose={() => setSelectedPanel(null)} />}

@@ -98,9 +98,8 @@ export function measureElementScreenCoord(el: HTMLElement): ScreenLookCoordinate
  */
 export function useCharacterInteractionController() {
   const [state, setState] = useState<CharacterInteractionState>('idle');
-  const [footballCount, setFootballCount] = useState<number>(0);
-  const [footballHintVisible, setFootballHintVisible] = useState<boolean>(true);
-  const footballResetTimerRef = useRef<number | null>(null);
+  const [isJuggling, setIsJuggling] = useState<boolean>(false);
+  const juggleTimerRef = useRef<number | null>(null);
 
   const snapshotRef = useRef<CharacterControllerSnapshot>({
     state: 'idle',
@@ -116,12 +115,17 @@ export function useCharacterInteractionController() {
 
   const registeredTargetsRef = useRef<Partial<Record<NamedLookTarget, HTMLElement | null>>>({});
   const stateTimerRef = useRef<number | null>(null);
+  const responseFollowTimerRef = useRef<number | null>(null);
   const introClickHookRef = useRef<(() => void) | null>(null);
 
   const clearStateTimer = useCallback(() => {
     if (stateTimerRef.current !== null) {
       window.clearTimeout(stateTimerRef.current);
       stateTimerRef.current = null;
+    }
+    if (responseFollowTimerRef.current !== null) {
+      window.clearTimeout(responseFollowTimerRef.current);
+      responseFollowTimerRef.current = null;
     }
   }, []);
 
@@ -235,8 +239,8 @@ export function useCharacterInteractionController() {
     const t = window.setTimeout(() => onSectionEnter(), 140);
     return () => {
       window.clearTimeout(t);
-      if (footballResetTimerRef.current !== null) {
-        window.clearTimeout(footballResetTimerRef.current);
+      if (juggleTimerRef.current !== null) {
+        window.clearTimeout(juggleTimerRef.current);
       }
       clearStateTimer();
     };
@@ -294,19 +298,31 @@ export function useCharacterInteractionController() {
           returnTo: 'idle',
         });
       } else if (kind === 'proud') {
-        transitionTo('proud', {
+        transitionTo('responding', {
           force: true,
           directVisitor: true,
-          durationMs: 1850,
-          returnTo: 'idle',
         });
+        responseFollowTimerRef.current = window.setTimeout(() => {
+          transitionTo('proud', {
+            force: true,
+            directVisitor: true,
+            durationMs: 1650,
+            returnTo: 'idle',
+          });
+        }, 700);
       } else {
-        transitionTo('approving', {
+        transitionTo('responding', {
           force: true,
           directVisitor: true,
-          durationMs: 1350,
-          returnTo: 'idle',
         });
+        responseFollowTimerRef.current = window.setTimeout(() => {
+          transitionTo('approving', {
+            force: true,
+            directVisitor: true,
+            durationMs: 1250,
+            returnTo: 'idle',
+          });
+        }, 750);
       }
     },
     [transitionTo]
@@ -388,50 +404,29 @@ export function useCharacterInteractionController() {
 
   const onCursorActivity = useCallback(() => {
     if (snapshotRef.current.state === 'idle') {
-      snapshotRef.current.state = 'cursorTracking';
+      transitionTo('cursorTracking', { lookTarget: null });
     }
-  }, []);
+  }, [transitionTo]);
 
-  const onFootballClick = useCallback(() => {
-    setFootballHintVisible(false);
-    if (footballResetTimerRef.current !== null) {
-      window.clearTimeout(footballResetTimerRef.current);
-      footballResetTimerRef.current = null;
-    }
-
+  const triggerFootballJuggle = useCallback(() => {
     if (snapshotRef.current.state === 'footballCelebration') {
       return;
     }
-
-    setFootballCount((prev) => {
-      const next = prev + 1;
-      if (next >= 5) {
-        transitionTo('footballCelebration', {
-          force: true,
-          directVisitor: true,
-          durationMs: 2650,
-          returnTo: 'idle',
-        });
-        footballResetTimerRef.current = window.setTimeout(() => {
-          setFootballCount(0);
-        }, 2700);
-        return 5;
-      }
-
-      // Brief playful upward peek on each tap without overriding higher-priority conversation
-      if (STATE_PRIORITY[snapshotRef.current.state] <= 30) {
-        transitionTo('curious', {
-          lookTarget: { x: 0.42, y: 0.72 },
-          durationMs: 650,
-          returnTo: 'idle',
-        });
-      }
-
-      footballResetTimerRef.current = window.setTimeout(() => {
-        setFootballCount(0);
-      }, 3200);
-      return next;
+    if (juggleTimerRef.current !== null) {
+      window.clearTimeout(juggleTimerRef.current);
+      juggleTimerRef.current = null;
+    }
+    setIsJuggling(true);
+    transitionTo('footballCelebration', {
+      force: true,
+      directVisitor: true,
+      durationMs: 5000,
+      returnTo: 'idle',
     });
+    juggleTimerRef.current = window.setTimeout(() => {
+      juggleTimerRef.current = null;
+      setIsJuggling(false);
+    }, 5050);
   }, [transitionTo]);
 
   const onIntroStart = useCallback(() => {
@@ -450,7 +445,7 @@ export function useCharacterInteractionController() {
           force: true,
           lookTarget: 'projectPanel',
         });
-      } else if (chapterId === 'links') {
+      } else if (chapterId === 'links' || chapterId === 'connect') {
         transitionTo('introducing', {
           force: true,
           lookTarget: 'projectLinks',
@@ -476,8 +471,7 @@ export function useCharacterInteractionController() {
 
   return {
     state,
-    footballCount,
-    footballHintVisible,
+    isJuggling,
     snapshotRef,
     transitionTo,
     registerLookTarget,
@@ -499,7 +493,7 @@ export function useCharacterInteractionController() {
     onLinkClick,
     onPinkPantherSingleClick,
     onPinkPantherTripleClick,
-    onFootballClick,
+    triggerFootballJuggle,
     onIntroStart,
     onIntroChapterChange,
     onIntroEnd,

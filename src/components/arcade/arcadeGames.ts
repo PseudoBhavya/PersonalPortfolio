@@ -1118,6 +1118,773 @@ function mountBinary(el: HTMLElement, isMuted: () => boolean): () => void {
   return () => window.clearInterval(iv);
 }
 
+/* ---------- 9. BRICK DROP (TETROMINO STACK) ---------- */
+const TETROMINOES: Array<{ shape: number[][]; color: string }> = [
+  { shape: [[1, 1, 1, 1]], color: '#73eff7' },
+  { shape: [[1, 1], [1, 1]], color: '#ffcd75' },
+  { shape: [[0, 1, 0], [1, 1, 1]], color: '#b55fd6' },
+  { shape: [[1, 0, 0], [1, 1, 1]], color: '#41a6f6' },
+  { shape: [[0, 0, 1], [1, 1, 1]], color: '#ff9f43' },
+  { shape: [[0, 1, 1], [1, 1, 0]], color: '#38b764' },
+  { shape: [[1, 1, 0], [0, 1, 1]], color: '#ef7d57' },
+];
+
+function mountBricks(el: HTMLElement, isMuted: () => boolean): () => void {
+  const COLS = 10;
+  const ROWS = 18;
+  const CELL = 16;
+  let best = Number(lsGet('bricks')) || 0;
+  let board: (string | null)[][] = [];
+  let score = 0;
+  let lines = 0;
+  let dropMs = 520;
+  let over = false;
+  let iv = 0;
+  let px = 3;
+  let py = 0;
+  let cur = TETROMINOES[0];
+  let shape: number[][] = [];
+  let nextIdx = 0;
+
+  el.innerHTML = `<div class="arc-row"><span data-sc>SCORE 0</span><span data-ln>LINES 0</span><span>BEST ${best}</span></div><canvas class="arc-cv" style="max-width:200px" width="${COLS * CELL}" height="${ROWS * CELL}"></canvas><div class="arc-pad"><button class="arc-btn" data-m="L" type="button">◀</button><button class="arc-btn" data-m="R" type="button">▶</button><button class="arc-btn" data-m="ROT" type="button">⟳</button><button class="arc-btn" data-m="DROP" type="button">▼</button></div><div data-msg></div>`;
+
+  const cv = el.querySelector('canvas')!;
+  const ctx = cv.getContext('2d')!;
+
+  const spawn = () => {
+    cur = TETROMINOES[nextIdx];
+    nextIdx = (Math.random() * TETROMINOES.length) | 0;
+    shape = cur.shape.map((r) => [...r]);
+    px = Math.floor((COLS - shape[0].length) / 2);
+    py = 0;
+    if (collides(px, py, shape)) {
+      endGame();
+    }
+  };
+
+  const collides = (nx: number, ny: number, mat: number[][]): boolean => {
+    for (let y = 0; y < mat.length; y++) {
+      for (let x = 0; x < mat[y].length; x++) {
+        if (!mat[y][x]) continue;
+        const bx = nx + x;
+        const by = ny + y;
+        if (bx < 0 || bx >= COLS || by >= ROWS) return true;
+        if (by >= 0 && board[by][bx]) return true;
+      }
+    }
+    return false;
+  };
+
+  const rotateMat = (mat: number[][]): number[][] => {
+    const h = mat.length;
+    const w = mat[0].length;
+    const res: number[][] = Array.from({ length: w }, () => Array(h).fill(0));
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        res[x][h - 1 - y] = mat[y][x];
+      }
+    }
+    return res;
+  };
+
+  const mergePiece = () => {
+    for (let y = 0; y < shape.length; y++) {
+      for (let x = 0; x < shape[y].length; x++) {
+        if (shape[y][x] && py + y >= 0) {
+          board[py + y][px + x] = cur.color;
+        }
+      }
+    }
+    let cleared = 0;
+    for (let y = ROWS - 1; y >= 0; y--) {
+      if (board[y].every(Boolean)) {
+        board.splice(y, 1);
+        board.unshift(Array(COLS).fill(null));
+        cleared++;
+        y++;
+      }
+    }
+    if (cleared > 0) {
+      lines += cleared;
+      score += cleared * cleared * 100;
+      playSquareBeep(740 + cleared * 90, 0.08, isMuted);
+      const lnEl = el.querySelector('[data-ln]');
+      const scEl = el.querySelector('[data-sc]');
+      if (lnEl) lnEl.textContent = `LINES ${lines}`;
+      if (scEl) scEl.textContent = `SCORE ${score}`;
+      dropMs = Math.max(160, 520 - Math.floor(lines / 3) * 35);
+      resetTimer();
+    } else {
+      playSquareBeep(280, 0.03, isMuted);
+    }
+    spawn();
+  };
+
+  const draw = () => {
+    ctx.fillStyle = '#090b16';
+    ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.strokeStyle = '#181c36';
+    for (let x = 1; x < COLS; x++) {
+      ctx.beginPath();
+      ctx.moveTo(x * CELL, 0);
+      ctx.lineTo(x * CELL, cv.height);
+      ctx.stroke();
+    }
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        const col = board[y][x];
+        if (col) {
+          ctx.fillStyle = col;
+          ctx.fillRect(x * CELL + 1, y * CELL + 1, CELL - 2, CELL - 2);
+        }
+      }
+    }
+    if (!over) {
+      ctx.fillStyle = cur.color;
+      for (let y = 0; y < shape.length; y++) {
+        for (let x = 0; x < shape[y].length; x++) {
+          if (shape[y][x] && py + y >= 0) {
+            ctx.fillRect((px + x) * CELL + 1, (py + y) * CELL + 1, CELL - 2, CELL - 2);
+          }
+        }
+      }
+    }
+  };
+
+  const stepDown = () => {
+    if (over) return;
+    if (!collides(px, py + 1, shape)) {
+      py++;
+    } else {
+      mergePiece();
+    }
+    draw();
+  };
+
+  const resetTimer = () => {
+    window.clearInterval(iv);
+    if (!over) iv = window.setInterval(stepDown, dropMs);
+  };
+
+  const endGame = () => {
+    over = true;
+    window.clearInterval(iv);
+    playSquareBeep(140, 0.16, isMuted);
+    if (score > best) {
+      best = score;
+      lsSet('bricks', best);
+    }
+    const msg = el.querySelector('[data-msg]');
+    if (msg) {
+      msg.innerHTML = `<p class="arc-big">GAME OVER · ${score}</p><button class="arc-btn" data-again type="button">PLAY AGAIN</button>`;
+      msg.querySelector<HTMLButtonElement>('[data-again]')!.onclick = start;
+    }
+  };
+
+  const act = (kind: string) => {
+    if (over) return;
+    if (kind === 'L' && !collides(px - 1, py, shape)) px--;
+    else if (kind === 'R' && !collides(px + 1, py, shape)) px++;
+    else if (kind === 'ROT') {
+      const r = rotateMat(shape);
+      if (!collides(px, py, r)) shape = r;
+    } else if (kind === 'DROP') {
+      while (!collides(px, py + 1, shape)) py++;
+      mergePiece();
+    } else if (kind === 'D') {
+      stepDown();
+    }
+    draw();
+  };
+
+  const onKey = (e: KeyboardEvent) => {
+    const map: Record<string, string> = {
+      ArrowLeft: 'L',
+      KeyA: 'L',
+      ArrowRight: 'R',
+      KeyD: 'R',
+      ArrowUp: 'ROT',
+      KeyW: 'ROT',
+      ArrowDown: 'D',
+      KeyS: 'D',
+      Space: 'DROP',
+    };
+    const k = map[e.code];
+    if (!k) return;
+    e.preventDefault();
+    act(k);
+  };
+
+  const start = () => {
+    board = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+    score = 0;
+    lines = 0;
+    dropMs = 520;
+    over = false;
+    nextIdx = (Math.random() * TETROMINOES.length) | 0;
+    const msg = el.querySelector('[data-msg]');
+    const scEl = el.querySelector('[data-sc]');
+    const lnEl = el.querySelector('[data-ln]');
+    if (msg) msg.innerHTML = '';
+    if (scEl) scEl.textContent = 'SCORE 0';
+    if (lnEl) lnEl.textContent = 'LINES 0';
+    spawn();
+    draw();
+    resetTimer();
+  };
+
+  el.querySelectorAll<HTMLButtonElement>('[data-m]').forEach((b) => {
+    b.onclick = () => act(b.dataset.m!);
+  });
+  window.addEventListener('keydown', onKey);
+  start();
+
+  return () => {
+    window.clearInterval(iv);
+    window.removeEventListener('keydown', onKey);
+  };
+}
+
+/* ---------- 10. BREAKOUT ---------- */
+function mountBreakout(el: HTMLElement, isMuted: () => boolean): () => void {
+  const W = 360;
+  const H = 290;
+  let best = Number(lsGet('break')) || 0;
+  let score = 0;
+  let lives = 3;
+  let raf = 0;
+  let over = false;
+  let padX = W / 2 - 36;
+  const padW = 72;
+  const padH = 10;
+  let bx = W / 2;
+  let by = H - 40;
+  let vx = 2.6;
+  let vy = -3.1;
+  let keys = { l: false, r: false };
+  const COLS = 8;
+  const ROWS = 5;
+  const ROW_COLORS = ['#ff6b81', '#ff9f43', '#ffcd75', '#38b764', '#41a6f6'];
+  let bricks: Array<{ x: number; y: number; w: number; h: number; c: string; alive: boolean }> = [];
+
+  el.innerHTML = `<div class="arc-row"><span data-sc>SCORE 0</span><span data-lv>LIVES 3</span><span>BEST ${best}</span></div><canvas class="arc-cv" width="${W}" height="${H}"></canvas><p class="arc-mu">Move cursor/touch inside CRT or use Left / Right arrows.</p><div data-msg></div>`;
+
+  const cv = el.querySelector('canvas')!;
+  const ctx = cv.getContext('2d')!;
+
+  const buildBricks = () => {
+    bricks = [];
+    const gap = 4;
+    const bw = Math.floor((W - gap * (COLS + 1)) / COLS);
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        bricks.push({
+          x: gap + c * (bw + gap),
+          y: 26 + r * 18,
+          w: bw,
+          h: 12,
+          c: ROW_COLORS[r % ROW_COLORS.length],
+          alive: true,
+        });
+      }
+    }
+  };
+
+  const resetBall = () => {
+    bx = W / 2;
+    by = H - 44;
+    vx = (Math.random() > 0.5 ? 1 : -1) * (2.5 + Math.random() * 0.7);
+    vy = -3.1;
+  };
+
+  const endGame = () => {
+    over = true;
+    window.cancelAnimationFrame(raf);
+    if (score > best) {
+      best = score;
+      lsSet('break', best);
+    }
+    const msg = el.querySelector('[data-msg]');
+    if (msg) {
+      msg.innerHTML = `<p class="arc-big">GAME OVER · ${score}</p><button class="arc-btn" data-again type="button">PLAY AGAIN</button>`;
+      msg.querySelector<HTMLButtonElement>('[data-again]')!.onclick = start;
+    }
+  };
+
+  const tick = () => {
+    if (over) return;
+    if (keys.l) padX -= 5.5;
+    if (keys.r) padX += 5.5;
+    padX = Math.max(4, Math.min(W - padW - 4, padX));
+
+    bx += vx;
+    by += vy;
+    if (bx <= 5 || bx >= W - 5) {
+      vx *= -1;
+      bx = Math.max(5, Math.min(W - 5, bx));
+      playSquareBeep(360, 0.02, isMuted);
+    }
+    if (by <= 5) {
+      vy *= -1;
+      by = 5;
+      playSquareBeep(420, 0.02, isMuted);
+    }
+
+    if (by + 5 >= H - 22 && by - 5 <= H - 12 && bx >= padX && bx <= padX + padW && vy > 0) {
+      const hitOffset = (bx - (padX + padW / 2)) / (padW / 2);
+      vx = hitOffset * 3.8;
+      vy = -Math.abs(vy);
+      playSquareBeep(540, 0.04, isMuted);
+    }
+
+    let remaining = 0;
+    for (const br of bricks) {
+      if (!br.alive) continue;
+      remaining++;
+      if (bx + 4 >= br.x && bx - 4 <= br.x + br.w && by + 4 >= br.y && by - 4 <= br.y + br.h) {
+        br.alive = false;
+        vy *= -1;
+        score += 20;
+        const scEl = el.querySelector('[data-sc]');
+        if (scEl) scEl.textContent = `SCORE ${score}`;
+        playSquareBeep(780, 0.04, isMuted);
+        remaining--;
+        break;
+      }
+    }
+
+    if (remaining === 0) {
+      score += 100;
+      const scEl = el.querySelector('[data-sc]');
+      if (scEl) scEl.textContent = `SCORE ${score}`;
+      buildBricks();
+      resetBall();
+    }
+
+    if (by > H + 8) {
+      lives--;
+      const lvEl = el.querySelector('[data-lv]');
+      if (lvEl) lvEl.textContent = `LIVES ${lives}`;
+      playSquareBeep(160, 0.12, isMuted);
+      if (lives <= 0) {
+        endGame();
+        return;
+      }
+      resetBall();
+    }
+
+    ctx.fillStyle = '#090b16';
+    ctx.fillRect(0, 0, W, H);
+    for (const br of bricks) {
+      if (!br.alive) continue;
+      ctx.fillStyle = br.c;
+      ctx.fillRect(br.x, br.y, br.w, br.h);
+    }
+    ctx.fillStyle = '#73eff7';
+    ctx.fillRect(padX, H - 20, padW, padH);
+    ctx.fillStyle = '#ffcd75';
+    ctx.fillRect(bx - 4, by - 4, 8, 8);
+
+    raf = window.requestAnimationFrame(tick);
+  };
+
+  const onMove = (e: PointerEvent) => {
+    const r = cv.getBoundingClientRect();
+    if (!r.width) return;
+    const rel = ((e.clientX - r.left) / r.width) * W;
+    padX = Math.max(4, Math.min(W - padW - 4, rel - padW / 2));
+  };
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.l = true;
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.r = true;
+  };
+  const onKeyUp = (e: KeyboardEvent) => {
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.l = false;
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.r = false;
+  };
+
+  const start = () => {
+    window.cancelAnimationFrame(raf);
+    score = 0;
+    lives = 3;
+    over = false;
+    keys = { l: false, r: false };
+    const scEl = el.querySelector('[data-sc]');
+    const lvEl = el.querySelector('[data-lv]');
+    const msg = el.querySelector('[data-msg]');
+    if (scEl) scEl.textContent = 'SCORE 0';
+    if (lvEl) lvEl.textContent = 'LIVES 3';
+    if (msg) msg.innerHTML = '';
+    buildBricks();
+    resetBall();
+    raf = window.requestAnimationFrame(tick);
+  };
+
+  cv.addEventListener('pointermove', onMove);
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
+  start();
+
+  return () => {
+    window.cancelAnimationFrame(raf);
+    cv.removeEventListener('pointermove', onMove);
+    window.removeEventListener('keydown', onKeyDown);
+    window.removeEventListener('keyup', onKeyUp);
+  };
+}
+
+/* ---------- 11. BUG BLASTER (SPACE INVADERS) ---------- */
+function mountInvaders(el: HTMLElement, isMuted: () => boolean): () => void {
+  const W = 360;
+  const H = 290;
+  let best = Number(lsGet('invaders')) || 0;
+  let score = 0;
+  let wave = 1;
+  let px = W / 2 - 14;
+  let raf = 0;
+  let over = false;
+  let dir = 1;
+  let fireCd = 0;
+  const keys = { l: false, r: false, fire: false };
+  let bullets: Array<{ x: number; y: number }> = [];
+  let bugs: Array<{ x: number; y: number; alive: boolean; row: number }> = [];
+
+  el.innerHTML = `<div class="arc-row"><span data-sc>SCORE 0</span><span data-wv>WAVE 1</span><span>BEST ${best}</span></div><canvas class="arc-cv" width="${W}" height="${H}"></canvas><div class="arc-pad"><button class="arc-btn" data-i="L" type="button">◀</button><button class="arc-btn" data-i="FIRE" type="button">FIRE</button><button class="arc-btn" data-i="R" type="button">▶</button></div><div data-msg></div>`;
+
+  const cv = el.querySelector('canvas')!;
+  const ctx = cv.getContext('2d')!;
+
+  const spawnWave = () => {
+    bugs = [];
+    bullets = [];
+    dir = 1;
+    for (let r = 0; r < 4; r++) {
+      for (let c = 0; c < 8; c++) {
+        bugs.push({ x: 34 + c * 36, y: 28 + r * 26, alive: true, row: r });
+      }
+    }
+  };
+
+  const endGame = () => {
+    over = true;
+    window.cancelAnimationFrame(raf);
+    playSquareBeep(140, 0.16, isMuted);
+    if (score > best) {
+      best = score;
+      lsSet('invaders', best);
+    }
+    const msg = el.querySelector('[data-msg]');
+    if (msg) {
+      msg.innerHTML = `<p class="arc-big">INVADED · ${score}</p><button class="arc-btn" data-again type="button">PLAY AGAIN</button>`;
+      msg.querySelector<HTMLButtonElement>('[data-again]')!.onclick = start;
+    }
+  };
+
+  const shoot = () => {
+    if (over || fireCd > 0) return;
+    bullets.push({ x: px + 13, y: H - 30 });
+    fireCd = 14;
+    playSquareBeep(620, 0.04, isMuted);
+  };
+
+  const tick = () => {
+    if (over) return;
+    if (keys.l) px = Math.max(8, px - 4.2);
+    if (keys.r) px = Math.min(W - 36, px + 4.2);
+    if (keys.fire) shoot();
+    if (fireCd > 0) fireCd--;
+
+    const stepX = (0.75 + wave * 0.25) * dir;
+    let hitEdge = false;
+    let aliveCount = 0;
+    for (const bg of bugs) {
+      if (!bg.alive) continue;
+      aliveCount++;
+      bg.x += stepX;
+      if (bg.x <= 12 || bg.x >= W - 30) hitEdge = true;
+    }
+    if (hitEdge) {
+      dir *= -1;
+      for (const bg of bugs) {
+        if (!bg.alive) continue;
+        bg.y += 12;
+        if (bg.y >= H - 40) {
+          endGame();
+          return;
+        }
+      }
+    }
+
+    for (let i = bullets.length - 1; i >= 0; i--) {
+      const b = bullets[i];
+      b.y -= 6.5;
+      if (b.y < 0) {
+        bullets.splice(i, 1);
+        continue;
+      }
+      for (const bg of bugs) {
+        if (!bg.alive) continue;
+        if (b.x >= bg.x && b.x <= bg.x + 20 && b.y >= bg.y && b.y <= bg.y + 14) {
+          bg.alive = false;
+          bullets.splice(i, 1);
+          score += 25;
+          const scEl = el.querySelector('[data-sc]');
+          if (scEl) scEl.textContent = `SCORE ${score}`;
+          playSquareBeep(880, 0.05, isMuted);
+          aliveCount--;
+          break;
+        }
+      }
+    }
+
+    if (aliveCount === 0) {
+      wave++;
+      const wvEl = el.querySelector('[data-wv]');
+      if (wvEl) wvEl.textContent = `WAVE ${wave}`;
+      spawnWave();
+    }
+
+    ctx.fillStyle = '#090b16';
+    ctx.fillRect(0, 0, W, H);
+
+    // Blaster ship
+    ctx.fillStyle = '#73eff7';
+    ctx.fillRect(px, H - 22, 28, 10);
+    ctx.fillRect(px + 10, H - 28, 8, 6);
+
+    // Bullets
+    ctx.fillStyle = '#ffcd75';
+    for (const b of bullets) ctx.fillRect(b.x, b.y, 3, 9);
+
+    // Alien bugs
+    const bugColors = ['#ff6b81', '#ff9f43', '#a7f070', '#54a0ff'];
+    for (const bg of bugs) {
+      if (!bg.alive) continue;
+      ctx.fillStyle = bugColors[bg.row % bugColors.length];
+      ctx.fillRect(bg.x, bg.y, 20, 12);
+      ctx.fillStyle = '#090b16';
+      ctx.fillRect(bg.x + 4, bg.y + 4, 3, 3);
+      ctx.fillRect(bg.x + 13, bg.y + 4, 3, 3);
+    }
+
+    raf = window.requestAnimationFrame(tick);
+  };
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.l = true;
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.r = true;
+    if (e.code === 'Space' || e.code === 'ArrowUp') {
+      e.preventDefault();
+      keys.fire = true;
+    }
+  };
+  const onKeyUp = (e: KeyboardEvent) => {
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.l = false;
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.r = false;
+    if (e.code === 'Space' || e.code === 'ArrowUp') keys.fire = false;
+  };
+
+  const start = () => {
+    window.cancelAnimationFrame(raf);
+    score = 0;
+    wave = 1;
+    over = false;
+    px = W / 2 - 14;
+    const scEl = el.querySelector('[data-sc]');
+    const wvEl = el.querySelector('[data-wv]');
+    const msg = el.querySelector('[data-msg]');
+    if (scEl) scEl.textContent = 'SCORE 0';
+    if (wvEl) wvEl.textContent = 'WAVE 1';
+    if (msg) msg.innerHTML = '';
+    spawnWave();
+    raf = window.requestAnimationFrame(tick);
+  };
+
+  el.querySelectorAll<HTMLButtonElement>('[data-i]').forEach((b) => {
+    b.onclick = () => {
+      if (b.dataset.i === 'L') px = Math.max(8, px - 18);
+      if (b.dataset.i === 'R') px = Math.min(W - 36, px + 18);
+      if (b.dataset.i === 'FIRE') shoot();
+    };
+  });
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
+  start();
+
+  return () => {
+    window.cancelAnimationFrame(raf);
+    window.removeEventListener('keydown', onKeyDown);
+    window.removeEventListener('keyup', onKeyUp);
+  };
+}
+
+/* ---------- 12. 2048 MERGE ---------- */
+function mount2048(el: HTMLElement, isMuted: () => boolean): () => void {
+  let best = Number(lsGet('2048')) || 0;
+  let grid: number[][] = [];
+  let score = 0;
+  let over = false;
+
+  const TILE_STYLE: Record<number, { bg: string; fg: string }> = {
+    0: { bg: '#161a32', fg: 'transparent' },
+    2: { bg: '#2c3663', fg: '#f4f4f4' },
+    4: { bg: '#3b4a82', fg: '#f4f4f4' },
+    8: { bg: '#ff9f43', fg: '#0b0c16' },
+    16: { bg: '#ef7d57', fg: '#0b0c16' },
+    32: { bg: '#b13e53', fg: '#ffffff' },
+    64: { bg: '#e84855', fg: '#ffffff' },
+    128: { bg: '#ffcd75', fg: '#0b0c16' },
+    256: { bg: '#a7f070', fg: '#0b0c16' },
+    512: { bg: '#73eff7', fg: '#0b0c16' },
+    1024: { bg: '#54a0ff', fg: '#0b0c16' },
+    2048: { bg: '#ffe66d', fg: '#0b0c16' },
+  };
+
+  el.innerHTML = `<div class="arc-row"><span data-sc>SCORE 0</span><span>BEST ${best}</span></div><div class="arc-2048" data-grid></div><div class="arc-pad"><button class="arc-btn" data-dir="L" type="button">◀</button><button class="arc-btn" data-dir="U" type="button">▲</button><button class="arc-btn" data-dir="D" type="button">▼</button><button class="arc-btn" data-dir="R" type="button">▶</button></div><div data-msg></div>`;
+
+  const addTile = () => {
+    const empty: Array<[number, number]> = [];
+    for (let r = 0; r < 4; r++) {
+      for (let c = 0; c < 4; c++) {
+        if (grid[r][c] === 0) empty.push([r, c]);
+      }
+    }
+    if (!empty.length) return;
+    const [r, c] = empty[(Math.random() * empty.length) | 0];
+    grid[r][c] = Math.random() < 0.9 ? 2 : 4;
+  };
+
+  const canMove = (): boolean => {
+    for (let r = 0; r < 4; r++) {
+      for (let c = 0; c < 4; c++) {
+        if (grid[r][c] === 0) return true;
+        if (c < 3 && grid[r][c] === grid[r][c + 1]) return true;
+        if (r < 3 && grid[r][c] === grid[r + 1][c]) return true;
+      }
+    }
+    return false;
+  };
+
+  const render = () => {
+    const scEl = el.querySelector('[data-sc]');
+    if (scEl) scEl.textContent = `SCORE ${score}`;
+    const gEl = el.querySelector('[data-grid]');
+    if (!gEl) return;
+    gEl.innerHTML = grid
+      .flat()
+      .map((val) => {
+        const st = TILE_STYLE[val] || { bg: '#ffe66d', fg: '#0b0c16' };
+        return `<div class="arc-2048-cell" style="background:${st.bg};color:${st.fg}">${val || ''}</div>`;
+      })
+      .join('');
+  };
+
+  const slideRow = (row: number[]): { next: number[]; gained: number } => {
+    const nz = row.filter((v) => v !== 0);
+    let gained = 0;
+    for (let i = 0; i < nz.length - 1; i++) {
+      if (nz[i] === nz[i + 1]) {
+        nz[i] *= 2;
+        gained += nz[i];
+        nz[i + 1] = 0;
+      }
+    }
+    const clean = nz.filter((v) => v !== 0);
+    while (clean.length < 4) clean.push(0);
+    return { next: clean, gained };
+  };
+
+  const move = (dir: 'L' | 'R' | 'U' | 'D') => {
+    if (over) return;
+    const before = grid.map((r) => [...r]);
+    let gainedTotal = 0;
+
+    if (dir === 'L' || dir === 'R') {
+      for (let r = 0; r < 4; r++) {
+        const row = dir === 'R' ? [...grid[r]].reverse() : [...grid[r]];
+        const { next, gained } = slideRow(row);
+        grid[r] = dir === 'R' ? next.reverse() : next;
+        gainedTotal += gained;
+      }
+    } else {
+      for (let c = 0; c < 4; c++) {
+        const col = [grid[0][c], grid[1][c], grid[2][c], grid[3][c]];
+        const oriented = dir === 'D' ? [...col].reverse() : col;
+        const { next, gained } = slideRow(oriented);
+        const restored = dir === 'D' ? next.reverse() : next;
+        for (let r = 0; r < 4; r++) grid[r][c] = restored[r];
+        gainedTotal += gained;
+      }
+    }
+
+    let changed = false;
+    for (let r = 0; r < 4; r++) {
+      for (let c = 0; c < 4; c++) {
+        if (before[r][c] !== grid[r][c]) changed = true;
+      }
+    }
+    if (!changed) return;
+
+    score += gainedTotal;
+    playSquareBeep(gainedTotal > 0 ? 640 : 320, 0.04, isMuted);
+    addTile();
+    render();
+
+    if (score > best) {
+      best = score;
+      lsSet('2048', best);
+    }
+
+    if (!canMove()) {
+      over = true;
+      playSquareBeep(160, 0.16, isMuted);
+      const msg = el.querySelector('[data-msg]');
+      if (msg) {
+        msg.innerHTML = `<p class="arc-big">NO MOVES · ${score}</p><button class="arc-btn" data-again type="button">PLAY AGAIN</button>`;
+        msg.querySelector<HTMLButtonElement>('[data-again]')!.onclick = start;
+      }
+    }
+  };
+
+  const onKey = (e: KeyboardEvent) => {
+    const map: Record<string, 'L' | 'R' | 'U' | 'D'> = {
+      ArrowLeft: 'L',
+      KeyA: 'L',
+      ArrowRight: 'R',
+      KeyD: 'R',
+      ArrowUp: 'U',
+      KeyW: 'U',
+      ArrowDown: 'D',
+      KeyS: 'D',
+    };
+    const d = map[e.code];
+    if (!d) return;
+    e.preventDefault();
+    move(d);
+  };
+
+  const start = () => {
+    grid = Array.from({ length: 4 }, () => [0, 0, 0, 0]);
+    score = 0;
+    over = false;
+    const msg = el.querySelector('[data-msg]');
+    if (msg) msg.innerHTML = '';
+    addTile();
+    addTile();
+    render();
+  };
+
+  el.querySelectorAll<HTMLButtonElement>('[data-dir]').forEach((b) => {
+    b.onclick = () => move(b.dataset.dir as 'L' | 'R' | 'U' | 'D');
+  });
+  window.addEventListener('keydown', onKey);
+  start();
+
+  return () => {
+    window.removeEventListener('keydown', onKey);
+  };
+}
+
 export function mountArcadeGame(
   gameId: ArcadeGameId,
   container: HTMLElement,
@@ -1141,5 +1908,13 @@ export function mountArcadeGame(
       return mountKeyRain(container, isMuted);
     case 'bin':
       return mountBinary(container, isMuted);
+    case 'bricks':
+      return mountBricks(container, isMuted);
+    case 'breakout':
+      return mountBreakout(container, isMuted);
+    case 'invaders':
+      return mountInvaders(container, isMuted);
+    case 'merge2048':
+      return mount2048(container, isMuted);
   }
 }

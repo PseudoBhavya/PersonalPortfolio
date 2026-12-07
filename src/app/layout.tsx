@@ -6,7 +6,11 @@ import {
   Bricolage_Grotesque,
   Plus_Jakarta_Sans,
   Press_Start_2P,
+  Pixelify_Sans,
+  Silkscreen,
   VT323,
+  Syne,
+  Fraunces,
 } from "next/font/google";
 import "./globals.css";
 
@@ -44,10 +48,34 @@ const pressStart2P = Press_Start_2P({
   weight: "400",
 });
 
+const pixelifySans = Pixelify_Sans({
+  variable: "--font-pixelify",
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+});
+
+const silkscreen = Silkscreen({
+  variable: "--font-silkscreen",
+  subsets: ["latin"],
+  weight: ["400", "700"],
+});
+
 const vt323 = VT323({
   variable: "--font-vt323",
   subsets: ["latin"],
   weight: "400",
+});
+
+const syne = Syne({
+  variable: "--font-tv-display",
+  subsets: ["latin"],
+  weight: ["700", "800"],
+});
+
+const fraunces = Fraunces({
+  variable: "--font-tv-serif",
+  subsets: ["latin"],
+  weight: ["700", "900"],
 });
 
 export const metadata: Metadata = {
@@ -80,7 +108,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} ${jetbrainsMono.variable} ${bricolage.variable} ${plusJakarta.variable} ${pressStart2P.variable} ${vt323.variable} dark scroll-smooth`}
+      className={`${geistSans.variable} ${geistMono.variable} ${jetbrainsMono.variable} ${bricolage.variable} ${plusJakarta.variable} ${pressStart2P.variable} ${pixelifySans.variable} ${silkscreen.variable} ${vt323.variable} ${syne.variable} ${fraunces.variable} dark scroll-smooth`}
     >
       <body className="bg-[#0a0a0a] text-[#f4f4f5] min-h-screen antialiased selection:bg-[#f2a33a] selection:text-black">
         {children}

@@ -1,0 +1,176 @@
+{
+  "tvTitle": "Bhavya TV",
+  "githubUser": "PseudoBhavya",
+  "pinnedRepos": [
+    "dev-debug-ai",
+    "GravitasAI",
+    "Dil_Sai_Tadka",
+    "sorted",
+    "cubesnap"
+  ],
+  "hiddenRepos": [],
+  "remote": {
+    "model": "/tv/remote/remote.glb",
+    "meshName": "Kumanda_Material_0",
+    "useFallbackZones": true,
+    "buttons": {
+      "left": "zone_left",
+      "right": "zone_right",
+      "back": "zone_back",
+      "guide": "zone_guide",
+      "select": "zone_select"
+    }
+  },
+  "channels": [
+    {
+      "id": "devdebug-ai",
+      "channelNumber": 1,
+      "title": "DevDebug AI",
+      "kicker": "Deployed Web App",
+      "tagline": "AI-powered career & resume debugging platform",
+      "description": "Evaluates resumes and developer portfolios using hybrid rule-based ATS scoring paired with Google Gemini contextual suggestions, PDF extraction, and Roast Mode feedback.",
+      "stack": [
+        "Next.js",
+        "TypeScript",
+        "Tailwind CSS",
+        "Gemini API",
+        "pdf-parse",
+        "jsPDF"
+      ],
+      "videoUrl": "/tv/videos/01.mp4",
+      "imageUrl": "/images/projects/devdebug-ai.png",
+      "sourceUrl": "https://github.com/PseudoBhavya/dev-debug-ai",
+      "liveUrl": "https://dev-debug-ai.vercel.app/",
+      "repoName": "dev-debug-ai"
+    },
+    {
+      "id": "gravitas-ai",
+      "channelNumber": 2,
+      "title": "Gravitas AI",
+      "kicker": "Hackathon Project",
+      "tagline": "Multi-agent AI personal assistant",
+      "description": "Separates productivity into three Gemini agents (Gatekeeper, Architect, Guardian) connected to Gmail, Google Calendar, and Google Contacts with JWT and Google OAuth.",
+      "stack": [
+        "React",
+        "Tailwind CSS",
+        "Node.js",
+        "Express.js",
+        "PostgreSQL",
+        "Gemini API",
+        "Google OAuth"
+      ],
+      "videoUrl": "/tv/videos/02.mp4",
+      "imageUrl": "/images/projects/gravitas-ai.png",
+      "sourceUrl": "https://github.com/PseudoBhavya/GravitasAI",
+      "liveUrl": "",
+      "repoName": "GravitasAI"
+    },
+    {
+      "id": "dilse-tadka",
+      "channelNumber": 3,
+      "title": "DilSeTadka",
+      "kicker": "Full Stack App",
+      "tagline": "Restaurant and lodging reservation platform",
+      "description": "Unified customer booking flow and admin seating dashboard built with React, Java Spring Boot, PostgreSQL on Neon, and JWT role-based access. Groq LLM and Zomato/Swiggy partner APIs are planned integrations.",
+      "stack": [
+        "React",
+        "Spring Boot",
+        "Java",
+        "PostgreSQL",
+        "Neon",
+        "JWT"
+      ],
+      "videoUrl": "/tv/videos/03.mp4",
+      "imageUrl": "/images/projects/dilse-tadka.png",
+      "sourceUrl": "https://github.com/PseudoBhavya/Dil_Sai_Tadka",
+      "liveUrl": "",
+      "repoName": "Dil_Sai_Tadka"
+    },
+    {
+      "id": "portfolio-old",
+      "channelNumber": 4,
+      "title": "PortfolioOld",
+      "kicker": "Developer Portfolio",
+      "tagline": "Earlier personal software engineering portfolio",
+      "description": "Previous web portfolio showcasing Bhavya's software engineering builds, technical stack, GitHub repositories, and downloadable resume.",
+      "stack": [
+        "Next.js",
+        "TypeScript",
+        "React",
+        "Tailwind CSS"
+      ],
+      "videoUrl": "/tv/videos/04.mp4",
+      "imageUrl": "/images/projects/devdebug-ai.png",
+      "sourceUrl": "https://github.com/PseudoBhavya",
+      "liveUrl": "https://portfolio-2026-brown-two.vercel.app/",
+      "repoName": "PortfolioOld"
+    }
+  ],
+  "fallbackRepos": [
+    {
+      "name": "dev-debug-ai",
+      "description": "AI-powered career debugger combining deterministic ATS rules with Gemini recommendations.",
+      "language": "TypeScript",
+      "pushedAt": "2026-12-01",
+      "htmlUrl": "https://github.com/PseudoBhavya/dev-debug-ai",
+      "pinned": true,
+      "channel": 1
+    },
+    {
+      "name": "GravitasAI",
+      "description": "Multi-agent productivity assistant with Gatekeeper, Architect, and Guardian Gemini agents.",
+      "language": "JavaScript",
+      "pushedAt": "2026-11-22",
+      "htmlUrl": "https://github.com/PseudoBhavya/GravitasAI",
+      "pinned": true,
+      "channel": 2
+    },
+    {
+      "name": "Dil_Sai_Tadka",
+      "description": "Full-stack restaurant and lodging booking platform with Spring Boot and Neon PostgreSQL.",
+      "language": "Java",
+      "pushedAt": "2026-11-18",
+      "htmlUrl": "https://github.com/PseudoBhavya/Dil_Sai_Tadka",
+      "pinned": true,
+      "channel": 3
+    },
+    {
+      "name": "PortfolioOld",
+      "description": "Previous developer portfolio presenting projects, technical stack, and resume links.",
+      "language": "TypeScript",
+      "pushedAt": "2026-11-05",
+      "htmlUrl": "https://github.com/PseudoBhavya",
+      "pinned": false,
+      "channel": 4
+    },
+    {
+      "name": "sorted",
+      "description": "Interactive algorithm visualizer for 11 sorting, graph, and pathfinding algorithms.",
+      "language": "Python",
+      "pushedAt": "2026-10-20",
+      "htmlUrl": "https://github.com/PseudoBhavya/sorted",
+      "pinned": true
+    },
+    {
+      "name": "cubesnap",
+      "description": "Flutter mobile Rubik's cube scanner and solver using OpenCV and Kociemba under 22 moves.",
+      "language": "Dart",
+      "pushedAt": "2026-10-12",
+      "htmlUrl": "https://github.com/PseudoBhavya/cubesnap",
+      "pinned": true
+    },
+    {
+      "name": "nexus-bridge",
+      "description": "Customer feedback intake dashboard in Next.js, FastAPI, PostgreSQL, and Docker.",
+      "language": "Python",
+      "pushedAt": "2026-09-28",
+      "htmlUrl": "https://github.com/PseudoBhavya",
+      "pinned": false
+    }
+  ],
+  "sounds": {
+    "powerOn": "/tv/sounds/power-on.mp3",
+    "channelClick": "/tv/sounds/channel-click.mp3",
+    "staticBurst": "/tv/sounds/static.mp3"
+  }
+}

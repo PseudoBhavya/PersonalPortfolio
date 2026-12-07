@@ -6,13 +6,20 @@ export type ArcadeGameId =
   | 'snake'
   | 'bug'
   | 'rain'
-  | 'bin';
+  | 'bin'
+  | 'bricks'
+  | 'breakout'
+  | 'invaders'
+  | 'merge2048';
+
+export type ArcadeCategory = 'dev' | 'arcade';
 
 export interface ArcadeGameMeta {
   id: ArcadeGameId;
   slot: string;
   title: string;
   genre: string;
+  category: ArcadeCategory;
   subtitle: string;
   controls: string;
   color: string;
@@ -29,6 +36,8 @@ export const SPRITE_PALETTE: Record<string, string> = {
   h: '#94b0c2',
   i: '#1a1c2c',
   j: '#a7f070',
+  k: '#ff9f43',
+  m: '#ff6b81',
 };
 
 export const ARCADE_GAMES: ArcadeGameMeta[] = [
@@ -37,7 +46,8 @@ export const ARCADE_GAMES: ArcadeGameMeta[] = [
     slot: '01',
     title: 'JS QUIZ',
     genre: 'TRIVIA',
-    subtitle: '8 crisp JavaScript language & runtime edge-case questions.',
+    category: 'dev',
+    subtitle: '8 JS quirk & runtime questions.',
     controls: 'MOUSE / A-D',
     color: '#ffcd75',
     sprite: [
@@ -56,7 +66,8 @@ export const ARCADE_GAMES: ArcadeGameMeta[] = [
     slot: '02',
     title: 'MEMORY',
     genre: 'MATCH',
-    subtitle: 'Flip syntax tokens and pair all 8 code symbols fast.',
+    category: 'arcade',
+    subtitle: 'Pair all 8 flipped syntax tokens.',
     controls: 'CLICK CARDS',
     color: '#41a6f6',
     sprite: [
@@ -75,7 +86,8 @@ export const ARCADE_GAMES: ArcadeGameMeta[] = [
     slot: '03',
     title: 'PUZZLES',
     genre: 'OUTPUT',
-    subtitle: 'Predict console outputs across 7 JS coercion & operator traps.',
+    category: 'dev',
+    subtitle: 'Predict 7 JS coercion outputs.',
     controls: 'TYPE + ENTER',
     color: '#38b764',
     sprite: [
@@ -94,7 +106,8 @@ export const ARCADE_GAMES: ArcadeGameMeta[] = [
     slot: '04',
     title: 'TYPE TEST',
     genre: 'SPEED',
-    subtitle: 'Monkeytype-style JS/Python code sprints with WPM graph & PB.',
+    category: 'dev',
+    subtitle: 'Code sprints with live WPM.',
     controls: 'KEYBOARD · TAB',
     color: '#73eff7',
     sprite: [
@@ -112,8 +125,9 @@ export const ARCADE_GAMES: ArcadeGameMeta[] = [
     id: 'snake',
     slot: '05',
     title: 'SNAKE',
-    genre: 'ARCADE',
-    subtitle: '20×20 retro pixel grid classic with accelerating loop & high score.',
+    genre: 'CLASSIC',
+    category: 'arcade',
+    subtitle: '20x20 grid classic arcade.',
     controls: 'ARROWS / WASD',
     color: '#a7f070',
     sprite: [
@@ -132,7 +146,8 @@ export const ARCADE_GAMES: ArcadeGameMeta[] = [
     slot: '06',
     title: 'BUG HUNT',
     genre: 'DEBUG',
-    subtitle: 'Spot and squash the broken line across 5 randomized JS snippets.',
+    category: 'dev',
+    subtitle: 'Fix broken lines in 5 snippets.',
     controls: 'CLICK LINE',
     color: '#ef7d57',
     sprite: [
@@ -151,7 +166,8 @@ export const ARCADE_GAMES: ArcadeGameMeta[] = [
     slot: '07',
     title: 'KEY RAIN',
     genre: 'REFLEX',
-    subtitle: 'Type falling developer keywords before they hit the red floor.',
+    category: 'dev',
+    subtitle: 'Type falling keywords fast.',
     controls: 'TYPE WORDS',
     color: '#b55fd6',
     sprite: [
@@ -170,7 +186,8 @@ export const ARCADE_GAMES: ArcadeGameMeta[] = [
     slot: '08',
     title: 'BINARY',
     genre: '8-BIT',
-    subtitle: 'Flip 8-bit switches to hit target numbers inside 45 seconds.',
+    category: 'dev',
+    subtitle: 'Toggle 8 bits to match targets.',
     controls: 'CLICK BITS',
     color: '#ff9ac8',
     sprite: [
@@ -182,6 +199,86 @@ export const ARCADE_GAMES: ArcadeGameMeta[] = [
       '........',
       'j.j.j.j.',
       '.j.j.j.j',
+    ],
+  },
+  {
+    id: 'bricks',
+    slot: '09',
+    title: 'BRICK DROP',
+    genre: 'BLOCKS',
+    category: 'arcade',
+    subtitle: 'Stack falling tetromino lines.',
+    controls: 'ARROWS / SPACE',
+    color: '#ff9f43',
+    sprite: [
+      '..kk....',
+      '..kk....',
+      '..kkkk..',
+      '........',
+      '.ffcc...',
+      'fffcc.ee',
+      'eeeee.ee',
+      'ffffffff',
+    ],
+  },
+  {
+    id: 'breakout',
+    slot: '10',
+    title: 'BREAKOUT',
+    genre: 'PADDLE',
+    category: 'arcade',
+    subtitle: 'Smash neon bricks with paddle.',
+    controls: 'MOUSE / ARROWS',
+    color: '#ff6b81',
+    sprite: [
+      'mmmmkkkk',
+      'bbbbcccc',
+      'eeeeffff',
+      '........',
+      '...a....',
+      '........',
+      '..cccc..',
+      '........',
+    ],
+  },
+  {
+    id: 'invaders',
+    slot: '11',
+    title: 'BUG BLASTER',
+    genre: 'SHOOTER',
+    category: 'arcade',
+    subtitle: 'Blast descending alien bugs.',
+    controls: 'ARROWS + SPACE',
+    color: '#54a0ff',
+    sprite: [
+      '.c....c.',
+      '..c..c..',
+      '.cccccc.',
+      'cciiccic',
+      'cccccccc',
+      'c.cccc.c',
+      'c.c..c.c',
+      '..b..b..',
+    ],
+  },
+  {
+    id: 'merge2048',
+    slot: '12',
+    title: '2048 MERGE',
+    genre: 'NUMBER',
+    category: 'arcade',
+    subtitle: 'Slide & merge tiles to 2048.',
+    controls: 'ARROWS / WASD',
+    color: '#ffe66d',
+    sprite: [
+      'bbbb.fff',
+      'b..b.f.f',
+      'bbbb.fff',
+      'b....f..',
+      'bbbb.ccc',
+      'b..b.c.c',
+      'bbbb.ccc',
+      '........',
     ],
   },
 ];
@@ -198,6 +295,22 @@ export function readArcadeBest(gameId: ArcadeGameId): string | null {
     }
     if (gameId === 'bin') {
       const v = localStorage.getItem('arc_bin');
+      return v ? `BEST ${v}` : null;
+    }
+    if (gameId === 'bricks') {
+      const v = localStorage.getItem('arc_bricks');
+      return v ? `BEST ${v}` : null;
+    }
+    if (gameId === 'breakout') {
+      const v = localStorage.getItem('arc_break');
+      return v ? `BEST ${v}` : null;
+    }
+    if (gameId === 'invaders') {
+      const v = localStorage.getItem('arc_invaders');
+      return v ? `BEST ${v}` : null;
+    }
+    if (gameId === 'merge2048') {
+      const v = localStorage.getItem('arc_2048');
       return v ? `BEST ${v}` : null;
     }
     if (gameId === 'typing') {

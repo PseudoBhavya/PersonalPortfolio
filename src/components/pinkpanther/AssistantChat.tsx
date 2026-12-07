@@ -1,10 +1,10 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Send, Trash2, Volume2, Sparkles } from 'lucide-react';
+import { Send, Trash2, Volume2, Sparkles, RotateCcw } from 'lucide-react';
 import { SuggestedQuestions } from './SuggestedQuestions';
-import { queryPinkyAssistant } from './bhavyaKnowledge';
-import { PROJECTS_DATA } from '../panels/ProjectsPanel';
+import { streamPinkyChat } from './bhavyaKnowledge';
+import { PROJECTS_DATA } from '@/data/channels';
 import type { LookTargetInput, NamedLookTarget } from './CharacterInteractionController';
 
 export interface AssistantMessage {
@@ -61,12 +61,14 @@ export const AssistantChat: React.FC<AssistantChatProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
+  const [failedQuery, setFailedQuery] = useState<string | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const messagesBoxRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const introBtnRef = useRef<HTMLButtonElement | null>(null);
   const projectLinksRef = useRef<HTMLDivElement | null>(null);
+  const interactionIdRef = useRef<string | null>(null);
 
   const abortControllerRef = useRef<AbortController | null>(null);
   const speakTimerRef = useRef<number | null>(null);
@@ -161,28 +163,34 @@ export const AssistantChat: React.FC<AssistantChatProps> = ({
   );
 
   const submitQuery = useCallback(
-    async (rawText: string) => {
+    async (rawText: string, options?: { isRetry?: boolean }) => {
       const trimmed = rawText.trim();
       if (!trimmed || isLoading) return;
 
       stopVoiceReply();
       setErrorText(null);
-
-      const userMsg: AssistantMessage = {
-        id: `u-${Date.now()}`,
-        sender: 'user',
-        text: trimmed,
-      };
+      setFailedQuery(null);
 
       const historyPayload = messages
-        .filter((m) => !m.error)
+        .filter((m) => !m.error && m.id !== 'welcome')
+        .slice(-12)
         .map((m) => ({
           role: m.sender === 'user' ? ('user' as const) : ('assistant' as const),
           content: m.text,
         }));
 
-      setMessages((prev) => [...prev, userMsg]);
-      setInput('');
+      if (!options?.isRetry) {
+        const userMsg: AssistantMessage = {
+          id: `u-${Date.now()}`,
+          sender: 'user',
+          text: trimmed,
+        };
+        setMessages((prev) => [...prev, userMsg]);
+        setInput('');
+      } else {
+        setMessages((prev) => prev.filter((m) => !m.error));
+      }
+
       setIsLoading(true);
       onChatSubmit();
 
@@ -190,46 +198,80 @@ export const AssistantChat: React.FC<AssistantChatProps> = ({
       const ac = new AbortController();
       abortControllerRef.current = ac;
 
+      const botMsgId = `b-${Date.now()}`;
+      let botMessageCreated = false;
+      let streamedText = '';
+
       try {
-        const res = await queryPinkyAssistant(
-          { message: trimmed, history: historyPayload },
+        await streamPinkyChat(
+          {
+            message: trimmed,
+            previousInteractionId: interactionIdRef.current,
+            history: historyPayload,
+          },
+          {
+            onMeta: (nextId) => {
+              if (!ac.signal.aborted && nextId) {
+                interactionIdRef.current = nextId;
+              }
+            },
+            onDelta: (chunk) => {
+              if (ac.signal.aborted || !chunk) return;
+              streamedText += chunk;
+              if (!botMessageCreated) {
+                botMessageCreated = true;
+                setMessages((prev) => [
+                  ...prev,
+                  { id: botMsgId, sender: 'bot', text: streamedText },
+                ]);
+              } else {
+                const nextSnapshot = streamedText;
+                setMessages((prev) =>
+                  prev.map((m) => (m.id === botMsgId ? { ...m, text: nextSnapshot } : m))
+                );
+              }
+            },
+            onDone: (doneMeta) => {
+              if (ac.signal.aborted) return;
+              if (doneMeta.interactionId) {
+                interactionIdRef.current = doneMeta.interactionId;
+              }
+              setMessages((prev) =>
+                prev.map((m) =>
+                  m.id === botMsgId
+                    ? { ...m, featuredProjectIds: doneMeta.featuredProjectIds }
+                    : m
+                )
+              );
+              setIsLoading(false);
+              onAIResponseArrived(doneMeta.mood);
+            },
+          },
           ac.signal
         );
-        if (ac.signal.aborted) return;
-
-        const botMsg: AssistantMessage = {
-          id: `b-${Date.now()}`,
-          sender: 'bot',
-          text: res.reply,
-          featuredProjectIds: res.featuredProjectIds,
-        };
-        setMessages((prev) => [...prev, botMsg]);
-        setIsLoading(false);
-
-        const isConfusedFallback = res.reply.startsWith(
-          'I answer specifically from Bhavya'
-        );
-        if (isConfusedFallback) {
-          onAIResponseArrived('confused');
-        } else if (res.featuredProjectIds && res.featuredProjectIds.length > 0) {
-          onAIResponseArrived('proud');
-        } else {
-          onAIResponseArrived('approving');
-        }
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return;
         const msg =
           err instanceof Error ? err.message : 'Something went wrong while fetching a reply.';
         setErrorText(msg);
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `e-${Date.now()}`,
-            sender: 'bot',
-            text: `I ran into an issue answering that (${msg}). You can try asking again or click one of the topics below.`,
-            error: true,
-          },
-        ]);
+        setFailedQuery(trimmed);
+        if (botMessageCreated) {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === botMsgId ? { ...m, text: `${m.text}\n\n(${msg})`, error: true } : m
+            )
+          );
+        } else {
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `e-${Date.now()}`,
+              sender: 'bot',
+              text: msg,
+              error: true,
+            },
+          ]);
+        }
         setIsLoading(false);
         onAIResponseArrived('confused');
       }
@@ -245,8 +287,10 @@ export const AssistantChat: React.FC<AssistantChatProps> = ({
   const handleClear = () => {
     abortControllerRef.current?.abort();
     stopVoiceReply();
+    interactionIdRef.current = null;
     setIsLoading(false);
     setErrorText(null);
+    setFailedQuery(null);
     setMessages([WELCOME_MESSAGE]);
   };
 
@@ -374,7 +418,20 @@ export const AssistantChat: React.FC<AssistantChatProps> = ({
         )}
 
         {errorText && !isLoading && (
-          <div className="text-[12px] font-medium text-rose-400 pl-3.5">{errorText}</div>
+          <div className="flex flex-wrap items-center gap-3 pl-3.5 text-[12px] font-medium text-rose-400">
+            <span>{errorText}</span>
+            {failedQuery && (
+              <button
+                type="button"
+                data-testid="pinky-retry-btn"
+                onClick={() => submitQuery(failedQuery, { isRetry: true })}
+                className="inline-flex items-center gap-1 rounded border border-rose-500/40 bg-[#191418] px-2.5 py-1 text-[11px] font-semibold text-rose-200 hover:border-rose-400 hover:text-white transition-colors cursor-pointer"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>Retry</span>
+              </button>
+            )}
+          </div>
         )}
         <div ref={messagesEndRef} />
       </div>

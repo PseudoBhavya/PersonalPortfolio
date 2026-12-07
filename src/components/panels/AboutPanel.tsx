@@ -36,12 +36,11 @@ export const AboutPanel: React.FC<AboutPanelProps> = () => {
     onLinkClick,
     onPinkPantherSingleClick,
     onPinkPantherTripleClick,
-    onFootballClick,
+    triggerFootballJuggle,
     onIntroStart,
     onIntroChapterChange,
     onIntroEnd,
-    footballCount,
-    footballHintVisible,
+    isJuggling,
     setIntroClickHook,
   } = useCharacterInteractionController();
 
@@ -57,15 +56,14 @@ export const AboutPanel: React.FC<AboutPanelProps> = () => {
         }}
       />
 
-      {/* Transparent Three.js WebGL Stage Rendering Pink Panther + Mesh Raycast Easter Eggs */}
+      {/* Transparent Three.js WebGL Stage Rendering Pink Panther + 5s Football Juggle Button */}
       <PinkPantherScene
         snapshotRef={snapshotRef}
         onSingleClick={onPinkPantherSingleClick}
         onTripleClick={onPinkPantherTripleClick}
-        onFootballClick={onFootballClick}
+        onTriggerJuggle={triggerFootballJuggle}
         onCursorActivity={onCursorActivity}
-        footballCount={footballCount}
-        footballHintVisible={footballHintVisible}
+        isJuggling={isJuggling}
       />
 
       {/* Soft Scrim so Left Conversation Column Always Reads Cleanly Over Desktop & Mobile */}

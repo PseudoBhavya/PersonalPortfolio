@@ -109,18 +109,19 @@ export function computeEyeGazeAngles(
   let targetY = 0;
 
   if (state === 'footballCelebration') {
-    // Track football launch arc upward for first ~2.05s, then return playful gaze to visitor
+    // Follow the 5-second football juggle rhythm cleanly with eyes
     const ageSec = Math.max(0, (nowMs - snapshot.stateEnteredAt) / 1000);
-    if (ageSec < 1.45) {
-      const arc = Math.sin((ageSec / 1.45) * Math.PI);
-      targetX = 0.04;
-      targetY = 0.45 + arc * 0.55;
-    } else if (ageSec < 2.05) {
-      targetX = 0.04;
-      targetY = 0.38;
+    if (ageSec < 0.45) {
+      targetX = 0.35;
+      targetY = 0.45;
+    } else if (ageSec < 4.55) {
+      const juggleT = (ageSec - 0.45) / 0.68;
+      const bounceH = Math.abs(Math.sin(juggleT * Math.PI));
+      targetX = Math.sin(juggleT * Math.PI * 0.5) * 0.24;
+      targetY = 0.26 + bounceH * 0.52;
     } else {
-      targetX = 0.08;
-      targetY = 0.04;
+      targetX = 0.14;
+      targetY = 0.12;
     }
   } else if (state === 'thinking') {
     // Fixed thoughtful upward glance (pauses cursor tracking while thinking)
@@ -170,10 +171,9 @@ export function computeEyeGazeAngles(
   tracker.smoothGazeX = damp(tracker.smoothGazeX, targetX, baseFollowSpeed, dt);
   tracker.smoothGazeY = damp(tracker.smoothGazeY, targetY, baseFollowSpeed, dt);
 
-  // Strict socket-safe rotation limits verified against Eye_L / Eye_R sphere geometry:
-  // yaw within [-0.36, 0.36] rad, pitch within [-0.21, 0.21] rad
-  const irisYaw = clamp(tracker.smoothGazeX * 0.34, -0.36, 0.36);
-  const irisPitch = clamp(-tracker.smoothGazeY * 0.2, -0.21, 0.21);
+  // Socket-safe rotation limits so the front hemisphere iris stays sealed behind the lid rim
+  const irisYaw = clamp(tracker.smoothGazeX * 0.21, -0.22, 0.22);
+  const irisPitch = clamp(-tracker.smoothGazeY * 0.14, -0.15, 0.16);
 
   return {
     irisYaw,

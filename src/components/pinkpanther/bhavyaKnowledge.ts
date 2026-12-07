@@ -1,25 +1,11 @@
-import { PROJECTS_DATA, type ProjectData } from '../panels/ProjectsPanel';
-import { BHAVYA_EMAIL, INTERNSHIP_HIGHLIGHTS } from '../contact/bhavyaProfileData';
-
-/**
- * Verified portfolio knowledge base grounded solely in source files across the website.
- * No fabricated employers, metrics, or credentials.
- *
- * Backend AI Integration Structure:
- * - No server `/api/*` endpoint or private LLM key exists in this static Next.js app.
- * - Optional external endpoint: set `NEXT_PUBLIC_ASSISTANT_API_URL` (HTTPS backend) to forward
- *   `{ message: string, history: Array<{ role: 'user' | 'assistant'; content: string }> }`,
- *   expecting JSON `{ reply: string }`.
- * - Required server-side configuration if enabling live LLM replies: a dedicated backend/Route Handler
- *   holding `GEMINI_API_KEY` (never exposed in NEXT_PUBLIC_*) with rate limiting and strict prompt grounding.
- */
+import { PROJECTS_DATA, type ProjectData } from '@/data/channels';
 
 export const SUGGESTED_QUESTIONS: string[] = [
   'What has Bhavya built?',
   'Tell me about DevDebug AI.',
   'What technologies does he use?',
   'Tell me about his hackathons.',
-  'What is he learning?',
+  'What is he currently learning?',
   'How can I contact him?',
 ];
 
@@ -34,295 +20,202 @@ export interface IntroChapter {
   showLinks?: boolean;
 }
 
-const INTRO_FEATURED_IDS = ['devdebug-ai', 'gravitas-ai', 'dilse-tadka', 'cubesnap'];
+const INTRO_FEATURED_IDS = ['devdebug-ai', 'gravitas-ai', 'dilse-tadka', 'cubesnap', 'sorted'];
 export const INTRO_FEATURED_PROJECTS: ProjectData[] = PROJECTS_DATA.filter((p) =>
   INTRO_FEATURED_IDS.includes(p.id)
 );
 
+/**
+ * 8-part guided Introduction aligned cleanly with Bhavya Pandey's verified portfolio records.
+ */
 export const INTRODUCTION_CHAPTERS: IntroChapter[] = [
   {
-    id: 'greeting',
+    id: 'about',
     index: 0,
-    label: '00 / Intro',
-    title: 'Meet Pinky',
+    label: '01 / About Bhavya',
+    title: 'Full Stack & AI Builder',
     narration:
-      "Hey there! I'm Pinky, and I'm here to introduce you to Bhavya. He's a computer science student who loves building things with technology. From full-stack applications to AI-powered tools, he's always experimenting with new ideas. Let me show you some of his work!",
-    durationMs: 9500,
+      "Hey there! I'm Pinky, your guide to Bhavya Pandey's portfolio. Bhavya is a final-year BCA developer in Pune building full-stack React and Next.js platforms, mobile tools, and Gemini-integrated workflows — owning features cleanly from UI to API and database.",
+    durationMs: 9200,
   },
   {
-    id: 'about',
+    id: 'education',
     index: 1,
-    label: '01 / About Bhavya',
-    title: 'Education & Foundation',
+    label: '02 / Education',
+    title: 'Christ University & Coursework',
     narration:
-      "Bhavya Pandey is a final-year BCA student at Christ University, Pune Lavasa Campus (2023 to 2026), focusing on Data Structures, Algorithms, RDBMS, Operating Systems, Digital Image Processing, and Applied AI. He has also served as Class Representative for over 60 computer science peers.",
-    durationMs: 10000,
+      'He studies Bachelor of Computer Applications at CHRIST University, Pune Lavasa Campus (2023 to 2026), focusing on Data Structures, RDBMS, Operating Systems, AWS Cloud Foundations, Advanced Python, and Computer Vision & Image Analytics.',
+    durationMs: 9400,
   },
   {
     id: 'projects',
     index: 2,
-    label: '02 / Projects',
-    title: 'Selected Builds',
+    label: '03 / Projects',
+    title: 'Verified Engineering Builds',
     narration:
-      "Here are four builds he's proud of: DevDebug AI for section-by-section resume and portfolio feedback, GravitasAI from his 24-hour hackathon sprint, DilSeTadka for restaurant reservations, and CubeSnap — a Flutter Rubik's cube solver using OpenCV and the Kociemba algorithm.",
-    durationMs: 11000,
+      "Check out his core projects: DevDebug AI for ATS and Gemini resume diagnostics, GravitasAI built at a 24-hour hackathon, DilSeTadka for restaurant and lodging reservations, CubeSnap — a Flutter Kociemba cube solver — and Sorted, his three-platform Python algorithm visualizer.",
+    durationMs: 11200,
     featuredProjects: INTRO_FEATURED_PROJECTS,
   },
   {
-    id: 'technology',
+    id: 'skills',
     index: 3,
-    label: '03 / Technology',
-    title: 'Engineering Stack',
+    label: '04 / Skills',
+    title: 'Technical Stack',
     narration:
-      "Across these apps, he builds primarily with React, Next.js App Router, TypeScript, Tailwind CSS, Node.js, Express, Spring Boot, Java, Python, Flutter, PostgreSQL, MySQL, AWS, and the Gemini API.",
-    durationMs: 8800,
+      'His primary stack spans React.js 19, Next.js, TypeScript, Tailwind CSS, and Three.js on the frontend; Node.js, Express, Spring Boot, Flask, PostgreSQL, and MySQL on the backend; plus Java, Python, C++, Kotlin, Dart, Flutter, and the Gemini API.',
+    durationMs: 9500,
   },
   {
     id: 'experience',
     index: 4,
-    label: '04 / Experience',
-    title: 'Internships & Hackathons',
+    label: '05 / Experience',
+    title: 'Internships',
     narration:
-      "He has completed internships at the Indian Institute of Robotics as a Full Stack & ML Intern, Suvidha Foundation as an ML & Engineering Intern, and Labmentix as a Full Stack Intern — plus placed top 5 nationally at the CIT Coimbatore 24-hour hackathon.",
-    durationMs: 10200,
+      'Across industry internships, Bhavya contributed as a Full Stack & ML Intern at the Indian Institute of Robotics, an ML & Engineering Intern at Suvidha Foundation, and a Full Stack Intern at Labmentix.',
+    durationMs: 8800,
   },
   {
-    id: 'beyond',
+    id: 'achievements',
     index: 5,
-    label: '05 / Beyond Coding',
-    title: 'Sports & Leadership',
+    label: '06 / Achievements',
+    title: 'Hackathons, Certs & Roles',
     narration:
-      "Outside code editors, Bhavya runs the 100m sprint, represents his department in college football and volleyball, leads campus esports brackets as Esports Lead & Event Director, and holds UiPath Studio RPA certification.",
-    durationMs: 9200,
+      'He placed in the top 5 nationally at the CIT Coimbatore 24-hour hackathon with GravitasAI, holds AWS Academy Cloud Foundations and two UiPath Studio diplomas, and serves as Class Representative for over 60 computer science classmates.',
+    durationMs: 9800,
+  },
+  {
+    id: 'interests',
+    index: 6,
+    label: '07 / Personal Interests',
+    title: 'Outside the Editor',
+    narration:
+      "Away from code, Bhavya runs the 100-meter sprint, represents his department in college football and volleyball, organizes campus tournaments as Esports Lead & Event Director, and enjoys solving Rubik's cubes.",
+    durationMs: 9000,
   },
   {
     id: 'connect',
-    index: 6,
-    label: '06 / Connect',
+    index: 7,
+    label: '08 / Contact',
     title: 'Get in Touch',
     narration:
-      "Thanks for stopping by! If you'd like to collaborate, discuss internships, or talk engineering, reach Bhavya directly via email, GitHub, or LinkedIn right here. See you around!",
-    durationMs: 8500,
+      "Thanks for touring Bhavya's desk! Reach him anytime via email, GitHub, or LinkedIn right here if you'd like to collaborate, discuss internships, or talk engineering.",
+    durationMs: 8200,
     showLinks: true,
   },
 ];
 
 export interface AssistantTurnInput {
   message: string;
+  previousInteractionId?: string | null;
   history: Array<{ role: 'user' | 'assistant'; content: string }>;
 }
 
-export interface AssistantResponse {
-  reply: string;
-  source: 'verified-portfolio' | 'external-backend';
-  featuredProjectIds?: string[];
+export interface StreamDoneMetadata {
+  interactionId: string | null;
+  featuredProjectIds: string[];
+  mood: 'approving' | 'proud' | 'confused';
 }
 
-function buildVerifiedLocalReply(query: string): AssistantResponse {
-  const q = query.toLowerCase().trim();
-
-  if (q.includes('devdebug')) {
-    return {
-      source: 'verified-portfolio',
-      featuredProjectIds: ['devdebug-ai'],
-      reply:
-        'DevDebug AI is a web app Bhavya built with Next.js, TypeScript, Tailwind CSS, and the Gemini API. Visitors upload a resume or portfolio link and receive section-by-section scoring along with concrete improvement edits.',
-    };
-  }
-
-  if (q.includes('gravitas') || q.includes('hackathon') || q.includes('cit') || q.includes('coimbatore')) {
-    return {
-      source: 'verified-portfolio',
-      featuredProjectIds: ['gravitas-ai'],
-      reply:
-        'At the CIT Coimbatore 24-hour national-level hackathon, Bhavya finished in the top 5 by building GravitasAI — a task-prioritization assistant powered by React, Node.js, Express, and the Gemini API that parses incoming messages to organize daily work.',
-    };
-  }
-
-  if (q.includes('dilse') || q.includes('restaurant') || q.includes('spicyvalley')) {
-    return {
-      source: 'verified-portfolio',
-      featuredProjectIds: ['dilse-tadka'],
-      reply:
-        'DilSeTadka is a full-stack restaurant reservation platform Bhavya engineered using React, Spring Boot, Java, and MySQL so guests can reserve tables online while staff manage seating.',
-    };
-  }
-
-  if (q.includes('cubesnap') || q.includes('rubik') || q.includes('flutter') || q.includes('opencv')) {
-    return {
-      source: 'verified-portfolio',
-      featuredProjectIds: ['cubesnap'],
-      reply:
-        "CubeSnap is a Flutter and Dart mobile app Bhavya created that scans Rubik's cube faces with OpenCV and returns a solution under 22 moves using the Kociemba solver.",
-    };
-  }
-
-  if (q.includes('sorted') || q.includes('nexus')) {
-    return {
-      source: 'verified-portfolio',
-      featuredProjectIds: q.includes('sorted') ? ['sorted'] : ['nexus-bridge'],
-      reply:
-        'Beyond his main featured four, Bhavya also built Sorted (an interactive Python/Streamlit/Flask visualizer with Web Audio for 11 sorting and pathfinding algorithms) and NexusBridge (a Next.js, FastAPI, PostgreSQL, and Docker customer feedback tracker).',
-    };
-  }
-
-  if (q.includes('built') || q.includes('project') || q.includes('work') || q.includes('portfolio')) {
-    return {
-      source: 'verified-portfolio',
-      featuredProjectIds: ['devdebug-ai', 'gravitas-ai', 'dilse-tadka', 'cubesnap'],
-      reply:
-        "Bhavya has shipped six documented projects across web, AI, and mobile: DevDebug AI (Next.js + Gemini resume analyzer), GravitasAI (top-5 CIT hackathon assistant), DilSeTadka (React + Spring Boot + MySQL reservation app), CubeSnap (Flutter + OpenCV cube solver), Sorted (algorithm visualizer), and NexusBridge (FastAPI + PostgreSQL dashboard).",
-    };
-  }
-
-  if (
-    q.includes('learning') ||
-    q.includes('studying') ||
-    q.includes('currently') ||
-    q.includes('coursework') ||
-    q.includes('education') ||
-    q.includes('college') ||
-    q.includes('christ')
-  ) {
-    return {
-      source: 'verified-portfolio',
-      reply:
-        'Bhavya is in his final year of a Bachelor of Computer Applications (2023–2026) at Christ University, Pune Lavasa Campus. His curriculum and active focus areas include Data Structures & Algorithms, RDBMS, Cloud Architecture (AWS), Digital Image Processing (PCA denoising, edge detection), Multi-Agent AI workflows with Gemini, and interactive 3D web experiences.',
-    };
-  }
-
-  if (
-    q.includes('tech') ||
-    q.includes('stack') ||
-    q.includes('skill') ||
-    q.includes('language') ||
-    q.includes('framework') ||
-    q.includes('tool')
-  ) {
-    return {
-      source: 'verified-portfolio',
-      reply:
-        'His verified core stack covers React.js 19, Next.js (App Router), TypeScript, Tailwind CSS, and Framer Motion on the frontend; Node.js, Express.js, Spring Boot, Flask, PostgreSQL, and MySQL on the backend; plus Java, Python, C++, Kotlin, Dart/Flutter, AWS, UiPath Studio, and the Gemini API.',
-    };
-  }
-
-  if (q.includes('intern') || q.includes('experience') || q.includes('leader') || q.includes('role')) {
-    const list = INTERNSHIP_HIGHLIGHTS.map((i) => `${i.role} at ${i.org} (${i.detail})`).join('; ');
-    return {
-      source: 'verified-portfolio',
-      reply: `Bhavya's verified experience includes: ${list}. He has also served as Class Representative for 60+ CS students and as Campus Esports Lead & Event Director at Christ University.`,
-    };
-  }
-
-  if (
-    q.includes('beyond') ||
-    q.includes('hobby') ||
-    q.includes('hobbies') ||
-    q.includes('sport') ||
-    q.includes('athlet') ||
-    q.includes('football') ||
-    q.includes('esports')
-  ) {
-    return {
-      source: 'verified-portfolio',
-      reply:
-        "Outside programming, Bhavya competes in the 100m sprint and represents his Computer Science department in college football and volleyball, organizes varsity esports tournaments, and solves Rubik's cubes.",
-    };
-  }
-
-  if (
-    q.includes('contact') ||
-    q.includes('email') ||
-    q.includes('reach') ||
-    q.includes('hire') ||
-    q.includes('github') ||
-    q.includes('linkedin') ||
-    q.includes('phone')
-  ) {
-    return {
-      source: 'verified-portfolio',
-      reply: `You can reach Bhavya directly at ${BHAVYA_EMAIL} or +91 8319549581, explore his repositories at github.com/PseudoBhavya, or connect at linkedin.com/in/bhavyapandey.`,
-    };
-  }
-
-  if (q.includes('who') || q.includes('bhavya') || q.includes('about')) {
-    return {
-      source: 'verified-portfolio',
-      reply:
-        'Bhavya Pandey is a final-year BCA computer science student at Christ University, Pune Lavasa, building full-stack applications, AI-powered workflows, and mobile tools. He is open to software engineering and AI internships or full-time roles.',
-    };
-  }
-
-  if (/^(hi|hello|hey|yo|sup|hola)\b/.test(q)) {
-    return {
-      source: 'verified-portfolio',
-      reply:
-        "Hey there! I'm Pinky. Ask me what Bhavya has built, his tech stack, internships, hackathon story, or click \"Let Pinky introduce me.\" for the guided tour!",
-    };
-  }
-
-  return {
-    source: 'verified-portfolio',
-    reply:
-      "I answer specifically from Bhavya's verified portfolio records. Try asking about his projects (DevDebug AI, GravitasAI, DilSeTadka, CubeSnap), technical stack, hackathon & internships, current coursework, or how to contact him.",
-  };
+export interface StreamCallbacks {
+  onMeta?: (interactionId: string) => void;
+  onDelta: (chunk: string) => void;
+  onDone: (meta: StreamDoneMetadata) => void;
 }
 
 /**
- * Sends a portfolio query through an explicitly configured backend if present,
- * otherwise resolves deterministically from verified portfolio data without fake API calls.
+ * Streams a multi-turn response from Pinky's Next.js API endpoint (/api/pinky/chat),
+ * keeping Gemini credentials and portfolio grounding strictly on the server.
  */
-export async function queryPinkyAssistant(
+export async function streamPinkyChat(
   payload: AssistantTurnInput,
+  callbacks: StreamCallbacks,
   signal?: AbortSignal
-): Promise<AssistantResponse> {
-  const endpoint = process.env.NEXT_PUBLIC_ASSISTANT_API_URL?.trim();
+): Promise<void> {
+  const res = await fetch('/api/pinky/chat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    signal,
+  });
 
-  if (endpoint) {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 12000);
-    const onAbort = () => controller.abort();
-    signal?.addEventListener('abort', onAbort, { once: true });
-
+  if (!res.ok) {
+    let errMessage = `Pinky returned an error (status ${res.status}).`;
     try {
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-        signal: controller.signal,
-      });
-      if (!res.ok) {
-        throw new Error(`Assistant service returned status ${res.status}.`);
+      const json = (await res.json()) as { error?: unknown };
+      if (typeof json?.error === 'string' && json.error.trim()) {
+        errMessage = json.error;
       }
-      const data = (await res.json()) as { reply?: unknown; featuredProjectIds?: string[] };
-      if (typeof data?.reply !== 'string' || !data.reply.trim()) {
-        throw new Error('Assistant service returned an empty reply.');
-      }
-      return {
-        reply: data.reply.trim(),
-        source: 'external-backend',
-        featuredProjectIds: Array.isArray(data.featuredProjectIds)
-          ? data.featuredProjectIds
-          : undefined,
+    } catch {
+      // Fall back to default message
+    }
+    throw new Error(errMessage);
+  }
+
+  const reader = res.body?.getReader();
+  if (!reader) {
+    throw new Error('Unable to read streaming response from Pinky.');
+  }
+
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let receivedDone = false;
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+
+    buffer += decoder.decode(value, { stream: true });
+    const frames = buffer.split('\n\n');
+    buffer = frames.pop() ?? '';
+
+    for (const frame of frames) {
+      const line = frame
+        .split('\n')
+        .find((l) => l.startsWith('data: '));
+      if (!line) continue;
+
+      const rawJson = line.slice(6).trim();
+      if (!rawJson) continue;
+
+      let parsed: {
+        type?: string;
+        interactionId?: string | null;
+        text?: string;
+        featuredProjectIds?: string[];
+        mood?: 'approving' | 'proud' | 'confused';
+        message?: string;
       };
-    } finally {
-      clearTimeout(timeoutId);
-      signal?.removeEventListener('abort', onAbort);
+      try {
+        parsed = JSON.parse(rawJson);
+      } catch {
+        continue;
+      }
+
+      if (parsed.type === 'meta' && parsed.interactionId) {
+        callbacks.onMeta?.(parsed.interactionId);
+      } else if (parsed.type === 'delta' && typeof parsed.text === 'string') {
+        callbacks.onDelta(parsed.text);
+      } else if (parsed.type === 'done') {
+        receivedDone = true;
+        callbacks.onDone({
+          interactionId: parsed.interactionId ?? null,
+          featuredProjectIds: Array.isArray(parsed.featuredProjectIds)
+            ? parsed.featuredProjectIds
+            : [],
+          mood: parsed.mood ?? 'approving',
+        });
+      } else if (parsed.type === 'error') {
+        throw new Error(parsed.message || 'Streaming interrupted.');
+      }
     }
   }
 
-  // Natural brief pause so the thinking state reads clearly to visitors
-  await new Promise<void>((resolve, reject) => {
-    const t = setTimeout(resolve, 680);
-    signal?.addEventListener(
-      'abort',
-      () => {
-        clearTimeout(t);
-        reject(new DOMException('Request cancelled', 'AbortError'));
-      },
-      { once: true }
-    );
-  });
-
-  return buildVerifiedLocalReply(payload.message);
+  if (!receivedDone) {
+    callbacks.onDone({
+      interactionId: null,
+      featuredProjectIds: [],
+      mood: 'approving',
+    });
+  }
 }
