@@ -1,332 +1,339 @@
-import type { CharacterControllerSnapshot } from './CharacterInteractionController';
+import * as THREE from 'three';
 import type { PinkPantherRig } from './PinkPantherModel';
-import {
-  computeEyeGazeAngles,
-  damp,
-  type EyeTrackingState,
-} from './EyeTrackingController';
-import {
-  evaluateFacialExpression,
-  type BlinkState,
-} from './FacialExpressionController';
-import {
-  sampleIdleBehaviour,
-  type IdleControllerState,
-} from './CharacterIdleController';
+
+export const PINKY_ANIMATION_KEYS = [
+  'Idle',
+  'Dance',
+  'Arms folded',
+  'Talking',
+  'Nodding yes',
+  'Shaking head no',
+  'Death 3',
+  'Hit 2',
+  'Look around',
+  'Standing',
+  'Bow',
+  'Laugh 2',
+  'Peek',
+] as const;
+
+export type PinkyAnimationKey = (typeof PINKY_ANIMATION_KEYS)[number];
+
+/** Continuous states loop smoothly; one-shot reactions play once and clamp until returning to Idle */
+const CONTINUOUS_KEYS = new Set<PinkyAnimationKey>([
+  'Idle',
+  'Dance',
+  'Arms folded',
+  'Talking',
+  'Standing',
+]);
+
+export interface ClipPlayOptions {
+  /** Fade duration clamped into [0.25, 0.45]s for silky transitions */
+  fadeDuration?: number;
+  /** Restart one-shot or idle clip from t = 0 if needed */
+  forceRestart?: boolean;
+  /** Invoked once when a LoopOnce clip hits its final frame naturally */
+  onFinished?: () => void;
+}
+
+interface BlendEntry {
+  key: PinkyAnimationKey;
+  action: THREE.AnimationAction;
+  weight: number;
+  target: number;
+  speed: number;
+}
+
+function normalizeClipToken(name: string): string {
+  return name.trim().toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ');
+}
+
+function matchClip(clips: THREE.AnimationClip[], key: PinkyAnimationKey): THREE.AnimationClip | null {
+  const target = normalizeClipToken(key);
+  for (const clip of clips) {
+    if (normalizeClipToken(clip.name) === target) return clip;
+  }
+  for (const clip of clips) {
+    const candidate = normalizeClipToken(clip.name);
+    if (candidate.includes(target) || target.includes(candidate)) return clip;
+  }
+  return null;
+}
 
 /**
- * Coordinates Idle, EyeTracking, FacialExpression, and whole-character root transformations
- * purely around stored baseline transforms.
- * Strict Phase 1 compliance: NO mouth distortion, limb articulation, or skeletal simulation.
+ * Ensures every QuaternionKeyframeTrack within every clip maintains shortest-arc hemisphere
+ * continuity frame-to-frame AND shares the same initial hemisphere as the resting Idle clip.
+ * Prevents limb flipping / twisting artifacts when crossfading between any two clips.
  */
-export function stepPinkPantherAnimator(
-  rig: PinkPantherRig,
-  snapshot: CharacterControllerSnapshot,
-  eyeTracker: EyeTrackingState,
-  blinkState: BlinkState,
-  idleState: IdleControllerState,
-  elapsed: number,
-  dt: number,
-  nowMs: number,
-  reducedMotion: boolean
-): void {
-  const { state, stateEnteredAt, greetingVariant, speechEnergy } = snapshot;
-  const idleInactiveSec =
-    eyeTracker.hasPointer && eyeTracker.lastMoveAt > 0
-      ? (nowMs - eyeTracker.lastMoveAt) / 1000
-      : elapsed;
+function prepareShortestPathClips(
+  rawClips: THREE.AnimationClip[]
+): Map<PinkyAnimationKey, THREE.AnimationClip> {
+  const matched = new Map<PinkyAnimationKey, THREE.AnimationClip>();
+  const idleRefQuats = new Map<string, [number, number, number, number]>();
 
-  const idleSample = sampleIdleBehaviour(idleState, elapsed, idleInactiveSec, reducedMotion);
-  const eyeAngles = computeEyeGazeAngles(
-    eyeTracker,
-    snapshot,
-    state === 'idle' || state === 'cursorTracking' ? idleSample.longIdleWander : null,
-    dt,
-    elapsed,
-    nowMs,
-    reducedMotion
-  );
-  const face = evaluateFacialExpression(snapshot, blinkState, elapsed, nowMs, reducedMotion);
+  // Match clips and clone tracks so cached GLTF originals are never mutated
+  for (const key of PINKY_ANIMATION_KEYS) {
+    const src = matchClip(rawClips, key);
+    if (!src) continue;
+    const cloned = src.clone();
 
-  // Base whole-character transform targets restored strictly from initial baseline
-  let targetPosY = rig.base.pivotPos.y + idleSample.floatPosY;
-  let targetRotX = rig.base.pivotRot.x + idleSample.swayRotX;
-  let targetRotY = rig.base.pivotRot.y + idleSample.swayRotY;
-  let targetRotZ = rig.base.pivotRot.z + idleSample.swayRotZ;
-
-  // Time since entering current state for smooth one-shot envelopes & juggling
-  const stateAgeSec = Math.max(0, (nowMs - stateEnteredAt) / 1000);
-  const attack = Math.min(1, stateAgeSec / 0.14);
-
-  if (!reducedMotion) {
-    switch (state) {
-      case 'idle':
-      case 'cursorTracking': {
-        targetRotY += eyeAngles.subtleCursorX * 0.055;
-        targetRotX += -eyeAngles.subtleCursorY * 0.02;
-        break;
-      }
-      case 'greeting': {
-        if (greetingVariant === 'revisit') {
-          const dblNod =
-            stateAgeSec < 0.9 ? Math.max(0, Math.sin((stateAgeSec / 0.45) * Math.PI)) : 0;
-          targetRotX += dblNod * 0.08 * attack;
-          targetRotY += 0.075 * attack;
-          targetRotZ += Math.sin(elapsed * 2.4) * 0.025 * attack;
-          targetPosY += dblNod * 0.012 * attack;
-        } else {
-          const nod =
-            stateAgeSec < 1.1 ? Math.sin(Math.min(1, stateAgeSec / 1.1) * Math.PI) : 0;
-          targetRotX += nod * 0.095 * attack;
-          targetRotY += 0.055 * attack;
-          targetPosY += nod * 0.014 * attack;
+    // First fix consecutive quaternion sign flips inside each clip track
+    for (const track of cloned.tracks) {
+      if (!(track instanceof THREE.QuaternionKeyframeTrack)) continue;
+      const v = track.values;
+      for (let i = 4; i + 3 < v.length; i += 4) {
+        const dot =
+          v[i - 4] * v[i] +
+          v[i - 3] * v[i + 1] +
+          v[i - 2] * v[i + 2] +
+          v[i - 1] * v[i + 3];
+        if (dot < 0) {
+          v[i] = -v[i];
+          v[i + 1] = -v[i + 1];
+          v[i + 2] = -v[i + 2];
+          v[i + 3] = -v[i + 3];
         }
-        break;
-      }
-      case 'surprised': {
-        const pop = Math.sin(Math.min(1, stateAgeSec / 0.55) * Math.PI);
-        targetPosY += pop * 0.048 * attack;
-        targetRotX += -0.05 * pop * attack;
-        targetRotZ += Math.sin(elapsed * 5.2) * 0.028 * Math.max(0, 1 - stateAgeSec * 0.65) * attack;
-        targetRotY += 0.075 * attack;
-        break;
-      }
-      case 'thinking': {
-        targetRotZ += -0.078;
-        targetRotY += -0.13;
-        targetRotX += -0.028;
-        break;
-      }
-      case 'curious': {
-        targetRotZ += 0.068;
-        targetRotY += -0.075 + eyeAngles.subtleCursorX * 0.045;
-        targetRotX += 0.024;
-        break;
-      }
-      case 'typing': {
-        targetRotZ += 0.03;
-        targetRotY += -0.07;
-        targetRotX += 0.02;
-        break;
-      }
-      case 'confused': {
-        targetRotZ += -0.09;
-        targetRotY += 0.045 + Math.sin(elapsed * 1.4) * 0.03;
-        break;
-      }
-      case 'proud': {
-        targetPosY += 0.016;
-        targetRotX += -0.024;
-        targetRotY += 0.06;
-        break;
-      }
-      case 'responding':
-      case 'introducing': {
-        const cadence =
-          speechEnergy > 0.05 ? speechEnergy : 0.45 + 0.3 * Math.sin(elapsed * 4.2);
-        targetPosY += Math.sin(elapsed * 2.8) * 0.008 * (0.5 + cadence * 0.5);
-        targetRotY += (state === 'introducing' ? -0.04 : 0.05) + Math.sin(elapsed * 1.35) * 0.04;
-        targetRotX += 0.02 + Math.sin(elapsed * 4.5) * 0.022 * (0.5 + cadence * 0.5);
-        targetRotZ += Math.sin(elapsed * 1.9) * 0.025;
-        break;
-      }
-      case 'footballCelebration': {
-        if (stateAgeSec < 0.45) {
-          const hop = Math.sin((stateAgeSec / 0.45) * Math.PI);
-          targetPosY += hop * 0.032 * attack;
-          targetRotY += 0.07 * attack;
-        } else if (stateAgeSec < 4.55) {
-          const jugglePhase = (stateAgeSec - 0.45) / 0.68;
-          const rhythmBounce = Math.abs(Math.sin(jugglePhase * Math.PI));
-          // Playful rhythmic bounce & lean synced to each ball tap over 5s
-          targetPosY += rhythmBounce * 0.034;
-          targetRotX += -0.042 * (1 - rhythmBounce) - 0.018;
-          targetRotY += Math.sin(jugglePhase * Math.PI * 0.5) * 0.075;
-          targetRotZ += Math.sin(jugglePhase * Math.PI * 0.5) * 0.05;
-        } else {
-          const settle = Math.max(0, 1 - (stateAgeSec - 4.55) / 0.45);
-          targetRotY += 0.06 * settle;
-        }
-        break;
-      }
-      case 'approving': {
-        const nod =
-          stateAgeSec < 1.0 ? Math.max(0, Math.sin((stateAgeSec / 0.5) * Math.PI)) : 0;
-        targetRotX += nod * 0.08 * attack;
-        targetRotY += 0.055 * attack;
-        break;
       }
     }
-  } else {
-    // Minimal non-oscillating state signifiers when prefers-reduced-motion is active
-    if (state === 'curious') targetRotZ += 0.04;
-    if (state === 'thinking' || state === 'confused') targetRotZ -= 0.05;
-    if (state === 'proud' || state === 'greeting') targetRotY += 0.05;
+
+    matched.set(key, cloned);
   }
 
-  // Smooth damped whole-character transforms
-  const bodySpeed =
-    state === 'surprised' ? 11.5 : state === 'greeting' || state === 'approving' ? 8.5 : 5.5;
-  rig.pivotGroup.position.y = damp(rig.pivotGroup.position.y, targetPosY, bodySpeed, dt);
-  rig.pivotGroup.rotation.x = damp(rig.pivotGroup.rotation.x, targetRotX, bodySpeed, dt);
-  rig.pivotGroup.rotation.y = damp(rig.pivotGroup.rotation.y, targetRotY, bodySpeed, dt);
-  rig.pivotGroup.rotation.z = damp(rig.pivotGroup.rotation.z, targetRotZ, bodySpeed, dt);
-
-  // Subtle breathing scale strictly around baseline
-  rig.pivotGroup.scale.x = damp(
-    rig.pivotGroup.scale.x,
-    rig.base.pivotScale.x * idleSample.breathScaleXZ,
-    4.0,
-    dt
-  );
-  rig.pivotGroup.scale.y = damp(
-    rig.pivotGroup.scale.y,
-    rig.base.pivotScale.y * idleSample.breathScaleY,
-    4.0,
-    dt
-  );
-  rig.pivotGroup.scale.z = damp(
-    rig.pivotGroup.scale.z,
-    rig.base.pivotScale.z * idleSample.breathScaleXZ,
-    4.0,
-    dt
-  );
-
-  // Smooth socket-safe eyeball rotation
-  if (rig.eyeLIris) {
-    rig.eyeLIris.rotation.y = damp(
-      rig.eyeLIris.rotation.y,
-      rig.base.eyeLIrisRot.y + eyeAngles.irisYaw,
-      10.5,
-      dt
-    );
-    rig.eyeLIris.rotation.x = damp(
-      rig.eyeLIris.rotation.x,
-      rig.base.eyeLIrisRot.x + eyeAngles.irisPitch,
-      10.5,
-      dt
-    );
-  }
-  if (rig.eyeRIris) {
-    rig.eyeRIris.rotation.y = damp(
-      rig.eyeRIris.rotation.y,
-      rig.base.eyeRIrisRot.y + eyeAngles.irisYaw,
-      10.5,
-      dt
-    );
-    rig.eyeRIris.rotation.x = damp(
-      rig.eyeRIris.rotation.x,
-      rig.base.eyeRIrisRot.x + eyeAngles.irisPitch,
-      10.5,
-      dt
-    );
-  }
-
-  // 3D Football: hidden completely at rest; swoops in & juggles dynamically for 5 seconds when button tapped
-  const fb = rig.football;
-  if (reducedMotion || state !== 'footballCelebration') {
-    fb.group.visible = false;
-    fb.group.position.copy(fb.basePos);
-    fb.group.scale.setScalar(1);
-  } else {
-    fb.group.visible = true;
-    if (stateAgeSec < 0.45) {
-      const enterT = Math.min(1, stateAgeSec / 0.45);
-      const easeOut = 1 - Math.pow(1 - enterT, 3);
-      fb.group.position.set(
-        fb.basePos.x + (1 - easeOut) * 0.55,
-        fb.basePos.y + Math.sin(easeOut * Math.PI) * 0.28 + (1 - easeOut) * 0.25,
-        fb.basePos.z + (1 - easeOut) * 0.22
-      );
-      fb.group.scale.setScalar(0.25 + 0.75 * easeOut);
-      fb.mesh.rotation.x += dt * 7.2;
-      fb.mesh.rotation.y += dt * 4.5;
-    } else if (stateAgeSec < 4.55) {
-      const jugglePhase = (stateAgeSec - 0.45) / 0.68;
-      const bounceArc = Math.abs(Math.sin(jugglePhase * Math.PI));
-      const weaveX = Math.sin(jugglePhase * Math.PI * 0.5) * 0.13;
-      const depthBob = Math.cos(jugglePhase * Math.PI * 0.5) * 0.035;
-      fb.group.position.set(
-        fb.basePos.x + weaveX,
-        fb.basePos.y + bounceArc * 0.34,
-        fb.basePos.z + depthBob
-      );
-      fb.group.scale.setScalar(1);
-      fb.mesh.rotation.x += dt * 8.2;
-      fb.mesh.rotation.y += dt * 4.6;
-      fb.mesh.rotation.z += dt * 5.4;
-    } else {
-      const exitT = Math.min(1, (stateAgeSec - 4.55) / 0.45);
-      const easeIn = exitT * exitT;
-      fb.group.position.set(
-        fb.basePos.x + easeIn * 0.6,
-        fb.basePos.y + Math.sin(exitT * Math.PI) * 0.22 + easeIn * 0.28,
-        fb.basePos.z + easeIn * 0.2
-      );
-      fb.group.scale.setScalar(Math.max(0.01, 1 - easeIn));
-      fb.mesh.rotation.x += dt * 5.0;
+  // Capture Idle's frame-0 quaternion hemisphere for every bone track
+  const idleClip = matched.get('Idle');
+  if (idleClip) {
+    for (const track of idleClip.tracks) {
+      if (track instanceof THREE.QuaternionKeyframeTrack && track.values.length >= 4) {
+        idleRefQuats.set(track.name, [
+          track.values[0],
+          track.values[1],
+          track.values[2],
+          track.values[3],
+        ]);
+      }
     }
   }
 
-  // Smooth eye group scaling for surprised/excited reactions (strictly around baseline)
-  const eyeScaleSpeed = state === 'surprised' ? 12.0 : 8.0;
-  if (rig.eyeLGroup) {
-    rig.eyeLGroup.scale.x = damp(rig.eyeLGroup.scale.x, rig.base.eyeLScale.x * face.eyeScale, eyeScaleSpeed, dt);
-    rig.eyeLGroup.scale.y = damp(rig.eyeLGroup.scale.y, rig.base.eyeLScale.y * face.eyeScale, eyeScaleSpeed, dt);
-  }
-  if (rig.eyeRGroup) {
-    rig.eyeRGroup.scale.x = damp(rig.eyeRGroup.scale.x, rig.base.eyeRScale.x * face.eyeScale, eyeScaleSpeed, dt);
-    rig.eyeRGroup.scale.y = damp(rig.eyeRGroup.scale.y, rig.base.eyeRScale.y * face.eyeScale, eyeScaleSpeed, dt);
-  }
-
-  // Smooth upper-eyelid blink & upward-gaze lift coordination (prevents iris/lid rim clipping)
-  const upGazeLift = Math.max(0, -eyeAngles.irisPitch) * 0.42;
-  const lidSpeed = face.lidL > 0.2 ? 26.0 : 9.5;
-  if (rig.eyeLLid) {
-    rig.eyeLLid.rotation.x = damp(
-      rig.eyeLLid.rotation.x,
-      rig.base.eyeLLidRotX + face.lidL - upGazeLift,
-      lidSpeed,
-      dt
-    );
-  }
-  if (rig.eyeRLid) {
-    rig.eyeRLid.rotation.x = damp(
-      rig.eyeRLid.rotation.x,
-      rig.base.eyeRLidRotX + face.lidR - upGazeLift,
-      lidSpeed,
-      dt
-    );
+  // Align every other clip's track hemisphere to match Idle's frame-0 hemisphere
+  for (const [key, clip] of matched) {
+    if (key === 'Idle') continue;
+    for (const track of clip.tracks) {
+      if (!(track instanceof THREE.QuaternionKeyframeTrack) || track.values.length < 4) continue;
+      const ref = idleRefQuats.get(track.name);
+      if (!ref) continue;
+      const v = track.values;
+      const dot = ref[0] * v[0] + ref[1] * v[1] + ref[2] * v[2] + ref[3] * v[3];
+      if (dot < 0) {
+        for (let i = 0; i < v.length; i++) {
+          v[i] = -v[i];
+        }
+      }
+    }
   }
 
-  // Smooth independent eyebrows
-  const browSpeed = state === 'surprised' ? 12.0 : 8.5;
-  if (rig.browL) {
-    rig.browL.position.y = damp(
-      rig.browL.position.y,
-      rig.base.browLPosY + face.browLYOffset,
-      browSpeed,
-      dt
-    );
-    rig.browL.rotation.z = damp(
-      rig.browL.rotation.z,
-      rig.base.browLRotZ + face.browLRotZ,
-      browSpeed,
-      dt
-    );
+  return matched;
+}
+
+/**
+ * Custom normalized-weight AnimationMixer engine managing all 13 baked skeletal clips:
+ * - Explicit smooth weight ramps (instead of Three's fadeOut which hardcodes 1->0 and pops on interrupts)
+ * - Quaternion hemisphere synchronization across all clips to eliminate limb-twisting transitions
+ * - Single-sum weight normalization during multi-clip crossfades so posture never collapses
+ * - Delta clamping (<= 0.05s) + Hips XZ locking so Pinky stays centered
+ */
+export class PinkPantherAnimationEngine {
+  private readonly mixer: THREE.AnimationMixer;
+  private readonly entries = new Map<PinkyAnimationKey, BlendEntry>();
+  private readonly clipDurations = new Map<PinkyAnimationKey, number>();
+  private readonly rig: PinkPantherRig;
+  private readonly handleFinishedBound: (e: { action: THREE.AnimationAction }) => void;
+
+  private activeKey: PinkyAnimationKey | null = null;
+  private activeAction: THREE.AnimationAction | null = null;
+  private onActiveFinished: (() => void) | null = null;
+  private disposed = false;
+
+  constructor(rig: PinkPantherRig) {
+    this.rig = rig;
+    this.mixer = new THREE.AnimationMixer(rig.modelRoot);
+
+    const preparedClips = prepareShortestPathClips(rig.clips);
+    for (const [key, clip] of preparedClips) {
+      const action = this.mixer.clipAction(clip);
+      const isContinuous = CONTINUOUS_KEYS.has(key);
+      action.setLoop(
+        isContinuous ? THREE.LoopRepeat : THREE.LoopOnce,
+        isContinuous ? Infinity : 1
+      );
+      action.clampWhenFinished = !isContinuous;
+      action.enabled = false;
+      action.setEffectiveWeight(0);
+
+      this.entries.set(key, {
+        key,
+        action,
+        weight: 0,
+        target: 0,
+        speed: 3.0,
+      });
+      this.clipDurations.set(key, clip.duration);
+    }
+
+    this.handleFinishedBound = (event) => {
+      if (this.disposed) return;
+      if (event.action === this.activeAction && this.onActiveFinished) {
+        const cb = this.onActiveFinished;
+        this.onActiveFinished = null;
+        cb();
+      }
+    };
+    this.mixer.addEventListener('finished', this.handleFinishedBound);
+
+    // Initialize resting Idle pose cleanly at full weight
+    const idleEntry = this.entries.get('Idle');
+    if (idleEntry) {
+      idleEntry.weight = 1;
+      idleEntry.target = 1;
+      idleEntry.action.enabled = true;
+      idleEntry.action.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play();
+      this.activeKey = 'Idle';
+      this.activeAction = idleEntry.action;
+      this.mixer.update(0.016);
+      this.lockHipsXZ();
+    }
   }
-  if (rig.browR) {
-    rig.browR.position.y = damp(
-      rig.browR.position.y,
-      rig.base.browRPosY + face.browRYOffset,
-      browSpeed,
-      dt
+
+  public getActiveKey(): PinkyAnimationKey | null {
+    return this.activeKey;
+  }
+
+  public getClipDurationSec(key: PinkyAnimationKey): number {
+    return this.clipDurations.get(key) ?? 2.5;
+  }
+
+  public play(requestedKey: PinkyAnimationKey, options: ClipPlayOptions = {}): void {
+    if (this.disposed) return;
+
+    const targetKey: PinkyAnimationKey = this.entries.has(requestedKey) ? requestedKey : 'Idle';
+    const nextEntry = this.entries.get(targetKey);
+    if (!nextEntry) return;
+
+    const isAlreadyActive = this.activeKey === targetKey;
+    const isOneShot = !CONTINUOUS_KEYS.has(targetKey);
+
+    if (isAlreadyActive && (!options.forceRestart || !isOneShot)) {
+      this.onActiveFinished = options.onFinished ?? null;
+      return;
+    }
+
+    const fadeSec = Math.min(0.45, Math.max(0.25, options.fadeDuration ?? 0.34));
+    const speed = 1 / fadeSec;
+
+    // Schedule all other clips to smoothly fade down from their ACTUAL current weight (zero pops)
+    for (const entry of this.entries.values()) {
+      if (entry.key === targetKey) continue;
+      entry.target = 0;
+      entry.speed = speed;
+    }
+
+    const nextAction = nextEntry.action;
+    nextAction.enabled = true;
+    nextAction.paused = false;
+    nextAction.setLoop(
+      CONTINUOUS_KEYS.has(targetKey) ? THREE.LoopRepeat : THREE.LoopOnce,
+      CONTINUOUS_KEYS.has(targetKey) ? Infinity : 1
     );
-    rig.browR.rotation.z = damp(
-      rig.browR.rotation.z,
-      rig.base.browRRotZ + face.browRRotZ,
-      browSpeed,
-      dt
-    );
+    nextAction.clampWhenFinished = !CONTINUOUS_KEYS.has(targetKey);
+
+    // Only reset playback cursor when inactive or finished, avoiding any mid-clip frame-0 snap
+    if (nextEntry.weight < 0.02 || nextAction.paused) {
+      nextAction.reset();
+    }
+    nextAction.setEffectiveTimeScale(1);
+    nextAction.play();
+
+    nextEntry.target = 1;
+    nextEntry.speed = speed;
+    // Kick tiny epsilon so the mixer evaluates this track right away without a 1-frame snap
+    if (nextEntry.weight <= 0) {
+      nextEntry.weight = 0.001;
+    }
+
+    this.activeKey = targetKey;
+    this.activeAction = nextAction;
+    this.onActiveFinished = options.onFinished ?? null;
+  }
+
+  public update(rawDeltaSec: number, reducedMotion: boolean): void {
+    if (this.disposed) return;
+
+    const dt = Math.min(Math.max(rawDeltaSec, 0), 0.05);
+    const stepDt = dt;
+
+    // 1. Advance every clip's blend weight smoothly toward its target
+    let totalWeight = 0;
+    for (const entry of this.entries.values()) {
+      if (entry.weight !== entry.target) {
+        const diff = entry.target - entry.weight;
+        const maxStep = entry.speed * stepDt;
+        if (Math.abs(diff) <= maxStep) {
+          entry.weight = entry.target;
+        } else {
+          entry.weight += Math.sign(diff) * maxStep;
+        }
+      }
+
+      if (entry.weight <= 0.0005 && entry.target === 0) {
+        entry.weight = 0;
+        if (entry.action.enabled) {
+          entry.action.stop();
+          entry.action.enabled = false;
+          entry.action.setEffectiveWeight(0);
+        }
+      } else {
+        totalWeight += entry.weight;
+      }
+    }
+
+    // 2. Normalize active weights so bone transforms always sum to 1.0 during any crossfade
+    if (totalWeight > 0.0001) {
+      const inv = 1 / totalWeight;
+      for (const entry of this.entries.values()) {
+        if (entry.weight > 0) {
+          entry.action.setEffectiveWeight(entry.weight * inv);
+        }
+      }
+    }
+
+    // 3. Advance AnimationMixer safely with clamped delta & lock Hips XZ center
+    const animDt = reducedMotion ? dt * 0.25 : dt;
+    this.mixer.update(animDt);
+    this.lockHipsXZ();
+  }
+
+  private lockHipsXZ(): void {
+    const hips = this.rig.hipsBone;
+    if (!hips) return;
+    hips.position.x = this.rig.restHipsPos.x;
+    hips.position.z = this.rig.restHipsPos.z;
+    // Prevent ambient crouching clips (e.g., Look around) from sinking torso out of chest-up frame,
+    // while allowing Death 3 to drop vertically out of frame naturally.
+    if (this.activeKey !== 'Death 3') {
+      const minHipsY = this.rig.restHipsPos.y - 0.03;
+      if (hips.position.y < minHipsY) {
+        hips.position.y = minHipsY;
+      }
+    }
+  }
+
+  public dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.onActiveFinished = null;
+    this.mixer.removeEventListener('finished', this.handleFinishedBound);
+    this.mixer.stopAllAction();
+    this.mixer.uncacheRoot(this.rig.modelRoot);
+    this.entries.clear();
   }
 }

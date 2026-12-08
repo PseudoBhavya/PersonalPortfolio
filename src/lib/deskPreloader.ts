@@ -6,7 +6,7 @@ import {
   DESK_3D_OBJECTS,
   ROOM_MODEL_URL,
   TABLE_MODEL_URL,
-} from '@/components/desk3d/deskSceneConfig';
+} from '@/components/desk/deskSceneConfig';
 
 const MODEL_TIMEOUT_MS = 10_000;
 
@@ -32,7 +32,7 @@ const GLB_ESTIMATES: Record<string, number> = {
   '/models/desk/phone.glb': 6_500_000,
   '/models/desk/echo.glb': 880_000,
   '/models/desk/mouse_logitech_g203.glb': 4_550_000,
-  '/models/pink_panther.glb': 920_000,
+  '/models/pink_panther.glb': 2_220_000,
   '/models/basketball.glb': 48_000,
   '/models/basketball_hoop.glb': 125_000,
 };
@@ -40,7 +40,6 @@ const GLB_ESTIMATES: Record<string, number> = {
 const SECONDARY_IMAGES: PreloadAssetSpec[] = [
   { url: '/images/basketball-bg.jpg', kind: 'image', estimatedBytes: 180_000, criticalDesk: false },
   { url: '/images/rubiks-bg.jpg', kind: 'image', estimatedBytes: 160_000, criticalDesk: false },
-  { url: '/images/typing-backdrop.jpg', kind: 'image', estimatedBytes: 160_000, criticalDesk: false },
   { url: '/images/projects/devdebug-ai.png', kind: 'image', estimatedBytes: 240_000, criticalDesk: false },
   { url: '/images/projects/gravitas-ai.png', kind: 'image', estimatedBytes: 240_000, criticalDesk: false },
   { url: '/images/projects/dilse-tadka.png', kind: 'image', estimatedBytes: 240_000, criticalDesk: false },

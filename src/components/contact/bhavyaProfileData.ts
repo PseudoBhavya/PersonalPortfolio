@@ -2,43 +2,74 @@
 
 import { useEffect, useState } from 'react';
 
-export interface LockNotification {
-  id: string;
-  tag: string;
-  message: string;
-  timeAgo: string;
+export interface ConnectPlatformApp {
+  id: 'whatsapp' | 'mail' | 'github' | 'linkedin' | 'instagram' | 'phone';
+  label: string;
+  subtitle: string;
+  href: string;
+  external: boolean;
+  iconSrc: string;
+  badge?: number;
 }
 
-export const LOCK_SCREEN_NOTIFICATIONS: LockNotification[] = [
+export const BHAVYA_EMAIL = 'bhavyapandey446@gmail.com';
+export const BHAVYA_PHONE = '+91 8319549581';
+export const BHAVYA_PHONE_TEL = 'tel:+918319549581';
+export const BHAVYA_WHATSAPP_URL =
+  'https://wa.me/918319549581?text=Hi%20Bhavya!%20I%20visited%20your%20portfolio.';
+
+export const CONNECT_APPS: ConnectPlatformApp[] = [
   {
-    id: 'edu',
-    tag: 'Education',
-    message: 'Christ University, Pune Lavasa. Computer Science student.',
-    timeAgo: 'now',
+    id: 'whatsapp',
+    label: 'WhatsApp',
+    subtitle: '+91 8319549581',
+    href: BHAVYA_WHATSAPP_URL,
+    external: true,
+    iconSrc: '/images/phone/icon-whatsapp.jpg',
+    badge: 3,
   },
   {
-    id: 'projects',
-    tag: 'Projects',
-    message: 'I built DevDebug AI with Next.js, TypeScript, Gemini API, and SpicyValley.',
-    timeAgo: '2m',
+    id: 'mail',
+    label: 'Mail',
+    subtitle: BHAVYA_EMAIL,
+    href: `mailto:${BHAVYA_EMAIL}?subject=${encodeURIComponent('Hello Bhavya')}`,
+    external: false,
+    iconSrc: '/images/phone/icon-mail.png',
+    badge: 1,
   },
   {
-    id: 'experience',
-    tag: 'Experience',
-    message: 'Interned at Indian Institute of Robotics, Suvidha Foundation, and Labmentix.',
-    timeAgo: '5m',
+    id: 'github',
+    label: 'GitHub',
+    subtitle: '@PseudoBhavya',
+    href: 'https://github.com/PseudoBhavya',
+    external: true,
+    iconSrc: '/images/phone/icon-github.png',
   },
   {
-    id: 'stack',
-    tag: 'Stack',
-    message: 'Full-stack web apps, AI agents, PostgreSQL, and AWS.',
-    timeAgo: '8m',
+    id: 'linkedin',
+    label: 'LinkedIn',
+    subtitle: 'in/bhavyapandey',
+    href: 'https://www.linkedin.com/in/bhavyapandey',
+    external: true,
+    iconSrc: '/images/phone/icon-linkedin.png',
+    badge: 2,
   },
   {
-    id: 'ping',
-    tag: 'Contact',
-    message: 'Email me at bhavyapandey446@gmail.com or find @PseudoBhavya on GitHub.',
-    timeAgo: 'now',
+    id: 'instagram',
+    label: 'Instagram',
+    subtitle: '@bhavya.pandey',
+    href: 'https://instagram.com/bhavya.pandey',
+    external: true,
+    iconSrc: '/images/phone/icon-instagram.png',
+    badge: 14,
+  },
+  {
+    id: 'phone',
+    label: 'Phone',
+    subtitle: BHAVYA_PHONE,
+    href: BHAVYA_PHONE_TEL,
+    external: false,
+    iconSrc: '/images/phone/icon-phone.png',
   },
 ];
 
@@ -46,7 +77,7 @@ export const INTERNSHIP_HIGHLIGHTS = [
   {
     org: 'Indian Institute of Robotics',
     role: 'Full Stack & ML Intern',
-    detail: 'Built web dashboards and ML data scripts for internal tools.',
+    detail: 'Built web dashboards and ML data scripts for internal engineering tools.',
   },
   {
     org: 'Suvidha Foundation',
@@ -64,19 +95,37 @@ export const SHIPPED_BUILDS = [
   {
     name: 'DevDebug AI',
     stack: ['Next.js', 'TypeScript', 'Gemini API'],
-    summary: 'I built a resume and portfolio review web app that checks each section and suggests edits.',
-    url: 'https://github.com/PseudoBhavya/dev-debug-ai',
+    summary: 'AI resume, ATS scoring & portfolio feedback platform built in Next.js.',
+    url: 'https://dev-debug-ai.vercel.app/',
   },
   {
-    name: 'SpicyValley',
-    stack: ['Full Stack', 'Spring Boot', 'MySQL'],
-    summary: 'I wrote a restaurant table booking and menu ordering web app for customers and staff.',
-    url: 'https://github.com/PseudoBhavya',
+    name: 'GravitasAI',
+    stack: ['React', 'Node.js', 'PostgreSQL', 'Gemini API'],
+    summary: 'Multi-agent workspace built at CIT Coimbatore 24-hour National Hackathon.',
+    url: 'https://github.com/PseudoBhavya/GravitasAI',
   },
   {
-    name: 'Accredian Clone',
-    stack: ['React', 'Node.js', 'Tailwind CSS'],
-    summary: 'I built a course discovery and referral flow with React and Node.js.',
+    name: 'DilSeTadka',
+    stack: ['React', 'Spring Boot', 'PostgreSQL', 'JWT'],
+    summary: 'Full-stack restaurant ordering, table & hotel booking platform with admin portal.',
+    url: 'https://github.com/PseudoBhavya/Dil_Sai_Tadka',
+  },
+  {
+    name: 'Sorted',
+    stack: ['Python', 'Flask', 'Streamlit', 'OpenCV'],
+    summary: 'Interactive algorithm visualization & computer-vision learning suite.',
+    url: 'https://github.com/PseudoBhavya/sorted',
+  },
+  {
+    name: 'CubeSnap',
+    stack: ['Flutter', 'Dart', 'Kociemba'],
+    summary: 'Interactive 3D Rubik’s Cube solver with timer history and move playback.',
+    url: 'https://github.com/PseudoBhavya/cubesnap',
+  },
+  {
+    name: 'NexusBridge',
+    stack: ['Next.js', 'FastAPI', 'PostgreSQL', 'Docker'],
+    summary: 'Customer feedback intake & analytics dashboard.',
     url: 'https://github.com/PseudoBhavya',
   },
 ];
@@ -90,8 +139,6 @@ export const CORE_STACK_ITEMS = [
   'Gemini API',
   'AWS',
 ];
-
-export const BHAVYA_EMAIL = 'bhavyapandey446@gmail.com';
 
 export function useIstClock() {
   const [now, setNow] = useState<{ time24: string; time12: string; dateStr: string }>({

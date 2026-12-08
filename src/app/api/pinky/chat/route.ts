@@ -4,10 +4,13 @@ import { buildPinkySystemInstruction } from '@/lib/pinky/systemInstruction';
 import { checkPinkyRateLimit } from '@/lib/pinky/rateLimit';
 
 const GEMINI_MODEL = 'gemini-4-hydrogen';
+const FALLBACK_MODELS: Array<{ model: string; thinkingLevel: 'low' | 'minimal' }> = [
+  { model: 'gemini-3.5-flash-lite', thinkingLevel: 'minimal' },
+];
 const MAX_MESSAGE_CHARS = 1200;
 const MAX_HISTORY_TURNS = 12;
 const MAX_HISTORY_CHARS = 1000;
-const REQUEST_TIMEOUT_MS = 28_000;
+const REQUEST_TIMEOUT_MS = 60_000;
 
 interface IncomingHistoryTurn {
   role: 'user' | 'assistant';
@@ -139,6 +142,19 @@ function formatFriendlyApiError(err: unknown): {
       retryable: false,
     };
   }
+  if (
+    lower.includes('503') ||
+    lower.includes('high demand') ||
+    lower.includes('service_unavailable') ||
+    lower.includes('unavailable') ||
+    lower.includes('overloaded')
+  ) {
+    return {
+      status: 503,
+      message: 'Gemini AI is experiencing temporary high traffic right now. Please tap Retry in a moment.',
+      retryable: true,
+    };
+  }
   if (lower.includes('fetch failed') || lower.includes('network') || lower.includes('enotfound')) {
     return {
       status: 502,
@@ -156,6 +172,36 @@ function formatFriendlyApiError(err: unknown): {
 
 function sseLine(payload: Record<string, unknown>): Uint8Array {
   return new TextEncoder().encode(`data: ${JSON.stringify(payload)}\n\n`);
+}
+
+function isTransientUpstreamError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message.toLowerCase() : String(err ?? '').toLowerCase();
+  const status = (err as { status?: number })?.status;
+  return (
+    status === 500 ||
+    status === 502 ||
+    status === 503 ||
+    status === 504 ||
+    msg.includes('503') ||
+    msg.includes('500') ||
+    msg.includes('service_unavailable') ||
+    msg.includes('high demand') ||
+    msg.includes('unusable') ||
+    msg.includes('temporarily') ||
+    msg.includes('econnreset')
+  );
+}
+
+function isQuotaOrRateLimitError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message.toLowerCase() : String(err ?? '').toLowerCase();
+  const status = (err as { status?: number })?.status;
+  return (
+    status === 429 ||
+    msg.includes('429') ||
+    msg.includes('quota') ||
+    msg.includes('rate limit') ||
+    msg.includes('resource_exhausted')
+  );
 }
 
 export async function POST(req: NextRequest) {
@@ -222,43 +268,84 @@ export async function POST(req: NextRequest) {
   req.signal.addEventListener('abort', forwardAbort, { once: true });
 
   const openInteractionStream = async (usePrevId: string | undefined) => {
-    const inputPayload = usePrevId
-      ? message
-      : buildFallbackTranscriptInput(history, message);
+    const candidates: Array<{ model: string; thinkingLevel: 'low' | 'minimal'; retries: number }> = [
+      { model: GEMINI_MODEL, thinkingLevel: 'low', retries: 2 },
+      ...FALLBACK_MODELS.map((f) => ({ ...f, retries: 2 })),
+    ];
 
-    return ai.interactions.create(
-      {
-        model: GEMINI_MODEL,
-        system_instruction: systemInstruction,
-        input: inputPayload,
-        ...(usePrevId ? { previous_interaction_id: usePrevId } : {}),
-        generation_config: {
-          temperature: 0.55,
-          max_output_tokens: 550,
+    const createOnce = (
+      model: string,
+      thinkingLevel: 'low' | 'minimal',
+      prevId: string | undefined
+    ) => {
+      const inputPayload = prevId
+        ? message
+        : buildFallbackTranscriptInput(history, message);
+
+      return ai.interactions.create(
+        {
+          model,
+          system_instruction: systemInstruction,
+          input: inputPayload,
+          ...(prevId ? { previous_interaction_id: prevId } : {}),
+          generation_config: {
+            thinking_level: thinkingLevel,
+            max_output_tokens: 1000,
+          },
+          store: true,
+          stream: true,
         },
-        store: true,
-        stream: true,
-      },
-      { signal: timeoutCtrl.signal }
-    );
+        {
+          signal: timeoutCtrl.signal,
+          // Disable internal SDK retry which triggers Node 20 Undici Request.clone() unusable errors on POST retries.
+          retries: { strategy: 'none' },
+        }
+      );
+    };
+
+    let lastErr: unknown;
+    let currentPrevId = usePrevId;
+
+    for (let cIdx = 0; cIdx < candidates.length; cIdx++) {
+      const candidate = candidates[cIdx];
+      // Do not pass a previousInteractionId created on a different model if falling back cleanly.
+      const prevForModel = cIdx === 0 ? currentPrevId : undefined;
+
+      for (let attempt = 1; attempt <= candidate.retries; attempt++) {
+        try {
+          return await createOnce(candidate.model, candidate.thinkingLevel, prevForModel);
+        } catch (err) {
+          lastErr = err;
+          if (timeoutCtrl.signal.aborted) throw err;
+
+          const msg = err instanceof Error ? err.message.toLowerCase() : '';
+          if (
+            prevForModel &&
+            (msg.includes('not found') || msg.includes('interaction') || msg.includes('400') || msg.includes('404'))
+          ) {
+            currentPrevId = undefined;
+            continue;
+          }
+
+          // Skip remaining retries on this model when daily/minute quota is exhausted; try fallback immediately.
+          if (isQuotaOrRateLimitError(err)) {
+            break;
+          }
+
+          if (!isTransientUpstreamError(err) || attempt === candidate.retries) {
+            break;
+          }
+
+          await new Promise((r) => setTimeout(r, 400 * attempt));
+        }
+      }
+    }
+    throw lastErr;
   };
 
   let interactionStream: AsyncIterable<Interactions.InteractionSSEEvent>;
   try {
-    try {
-      interactionStream = await openInteractionStream(previousInteractionId);
-    } catch (err) {
-      // If a stale/expired previousInteractionId was rejected, fall back once cleanly with bounded transcript history
-      const msg = err instanceof Error ? err.message.toLowerCase() : '';
-      if (
-        previousInteractionId &&
-        (msg.includes('not found') || msg.includes('interaction') || msg.includes('400') || msg.includes('404'))
-      ) {
-        interactionStream = await openInteractionStream(undefined);
-      } else {
-        throw err;
-      }
-    }
+    interactionStream = await openInteractionStream(previousInteractionId);
   } catch (err) {
     clearTimeout(timeoutId);
     req.signal.removeEventListener('abort', forwardAbort);

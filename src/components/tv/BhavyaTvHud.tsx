@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import type { TvUiSnapshot } from '@/components/desk3d/bhavyaTvController';
+import type { TvUiSnapshot } from '@/components/desk/bhavyaTvController';
 import { TV_PROJECT_CHANNELS, type TvProjectChannel } from '@/data/channels';
 
 export interface BhavyaTvHudProps {

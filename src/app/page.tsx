@@ -3,11 +3,11 @@
 import React, { useState } from 'react';
 import dynamic from 'next/dynamic';
 import { motion, AnimatePresence } from 'framer-motion';
-import { HeroSection } from '@/components/HeroSection';
+import { HeroSection } from '@/components/hero/HeroSection';
 import { AudioProvider } from '@/context/AudioContext';
-import { GlobalAudioIndicator } from '@/components/GlobalAudioIndicator';
+import { GlobalAudioIndicator } from '@/components/audio/GlobalAudioIndicator';
 
-const DeskWorkspace = dynamic(() => import('@/components/DeskWorkspace'), {
+const DeskWorkspace = dynamic(() => import('@/components/desk/DeskWorkspace'), {
   ssr: false,
 });
 

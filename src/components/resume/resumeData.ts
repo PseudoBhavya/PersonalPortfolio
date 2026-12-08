@@ -12,11 +12,6 @@ export interface ResumeProjectEntry {
   bullets: string[];
 }
 
-export interface ResumeCourseworkEntry {
-  title: string;
-  bullets?: string[];
-}
-
 export interface ExactResumeData {
   header: {
     name: string;
@@ -32,7 +27,6 @@ export interface ExactResumeData {
   summary: string;
   skills: ResumeSkillRow[];
   projects: ResumeProjectEntry[];
-  coursework: ResumeCourseworkEntry[];
   certifications: string[];
   education: {
     degree: string;
@@ -169,20 +163,8 @@ export const BHAVYA_EXACT_RESUME: ExactResumeData = {
       ],
     },
   ],
-  coursework: [
-    {
-      title: 'Image Analytics & Computer Vision — Units 1 & 2',
-      bullets: [
-        'Digital image fundamentals: image sensing and acquisition, representation and colour models, sampling and quantization, pixel relationships, contours and histograms, resizing',
-        'Intensity and geometric work: histogram plotting and equalization (comparing histograms before and after enhancement), bit-plane slicing, translation, rotation, scaling, affine and perspective transforms',
-        'Filtering and analysis: mean, median and Gaussian smoothing, sharpening, point/line/edge detection, thresholding, basic morphological operations, PCA-based image denoising',
-      ],
-    },
-    {
-      title: 'Advanced Python Programming — capstone delivered as the Sorted platform above',
-    },
-  ],
   certifications: [
+    'AWS Academy Graduate — Cloud Foundations (Credly Verified)',
     'UiPath Academy — Excel Automation with the Modern Experience in Studio (v2024.10)',
     'UiPath Academy — Control Flow in Studio (v2024.10)',
   ],

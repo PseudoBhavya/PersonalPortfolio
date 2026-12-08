@@ -23,7 +23,9 @@ interface AssistantChatProps {
   onChatInputBlur: () => void;
   onChatTyping: () => void;
   onChatSubmit: () => void;
+  onChatStreamingStart?: () => void;
   onAIResponseArrived: (kind?: 'approving' | 'confused' | 'proud' | 'responding') => void;
+  onChatReset?: () => void;
   onStartSpeaking: () => void;
   onStopSpeaking: () => void;
   onSpeechEnergy: (energy: number) => void;
@@ -39,6 +41,41 @@ const WELCOME_MESSAGE: AssistantMessage = {
   text: "Hey! I'm Pinky. What would you like to know?",
 };
 
+function renderFormattedMessage(text: string): React.ReactNode {
+  const tokens = text.split(/(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^\s)]+\))/g);
+  return tokens.map((token, idx) => {
+    if (token.startsWith('**') && token.endsWith('**') && token.length > 4) {
+      return (
+        <strong key={idx} className="font-semibold text-white">
+          {token.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (token.startsWith('`') && token.endsWith('`') && token.length > 2) {
+      return (
+        <code key={idx} className="rounded bg-[#161822] px-1 py-0.5 text-[13px] text-zinc-200 font-mono">
+          {token.slice(1, -1)}
+        </code>
+      );
+    }
+    const linkMatch = token.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/);
+    if (linkMatch) {
+      return (
+        <a
+          key={idx}
+          href={linkMatch[2]}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-pink-300 underline decoration-pink-400/50 hover:text-white transition-colors"
+        >
+          {linkMatch[1]}
+        </a>
+      );
+    }
+    return <React.Fragment key={idx}>{token}</React.Fragment>;
+  });
+}
+
 export const AssistantChat: React.FC<AssistantChatProps> = ({
   registerLookTarget,
   onHoverQuestion,
@@ -47,7 +84,9 @@ export const AssistantChat: React.FC<AssistantChatProps> = ({
   onChatInputBlur,
   onChatTyping,
   onChatSubmit,
+  onChatStreamingStart,
   onAIResponseArrived,
+  onChatReset,
   onStartSpeaking,
   onStopSpeaking,
   onSpeechEnergy,
@@ -220,6 +259,7 @@ export const AssistantChat: React.FC<AssistantChatProps> = ({
               streamedText += chunk;
               if (!botMessageCreated) {
                 botMessageCreated = true;
+                onChatStreamingStart?.();
                 setMessages((prev) => [
                   ...prev,
                   { id: botMsgId, sender: 'bot', text: streamedText },
@@ -276,7 +316,7 @@ export const AssistantChat: React.FC<AssistantChatProps> = ({
         onAIResponseArrived('confused');
       }
     },
-    [isLoading, messages, onAIResponseArrived, onChatSubmit, stopVoiceReply]
+    [isLoading, messages, onAIResponseArrived, onChatStreamingStart, onChatSubmit, stopVoiceReply]
   );
 
   const handleFormSubmit = (e: React.FormEvent) => {
@@ -292,6 +332,7 @@ export const AssistantChat: React.FC<AssistantChatProps> = ({
     setErrorText(null);
     setFailedQuery(null);
     setMessages([WELCOME_MESSAGE]);
+    onChatReset?.();
   };
 
   return (
@@ -363,7 +404,7 @@ export const AssistantChat: React.FC<AssistantChatProps> = ({
                       : 'text-zinc-100 border-l-2 border-zinc-800 pl-3.5'
                 }`}
               >
-                <p>{msg.text}</p>
+                <p className="whitespace-pre-line">{renderFormattedMessage(msg.text)}</p>
 
                 {/* Inline project references linked to contextual gaze & proud/approving reactions */}
                 {matchedProjects.length > 0 && (
@@ -388,7 +429,10 @@ export const AssistantChat: React.FC<AssistantChatProps> = ({
                   </div>
                 )}
 
-                {msg.sender === 'bot' && !msg.error && msg.id !== 'welcome' && (
+                {msg.sender === 'bot' &&
+                  !msg.error &&
+                  msg.id !== 'welcome' &&
+                  !(isLoading && msg === messages[messages.length - 1]) && (
                   <button
                     type="button"
                     onClick={() => playVoiceReply(msg.id, msg.text)}
@@ -407,7 +451,7 @@ export const AssistantChat: React.FC<AssistantChatProps> = ({
           );
         })}
 
-        {isLoading && (
+        {isLoading && messages[messages.length - 1]?.sender !== 'bot' && (
           <div
             role="status"
             aria-live="polite"
@@ -417,20 +461,17 @@ export const AssistantChat: React.FC<AssistantChatProps> = ({
           </div>
         )}
 
-        {errorText && !isLoading && (
+        {errorText && !isLoading && failedQuery && (
           <div className="flex flex-wrap items-center gap-3 pl-3.5 text-[12px] font-medium text-rose-400">
-            <span>{errorText}</span>
-            {failedQuery && (
-              <button
-                type="button"
-                data-testid="pinky-retry-btn"
-                onClick={() => submitQuery(failedQuery, { isRetry: true })}
-                className="inline-flex items-center gap-1 rounded border border-rose-500/40 bg-[#191418] px-2.5 py-1 text-[11px] font-semibold text-rose-200 hover:border-rose-400 hover:text-white transition-colors cursor-pointer"
-              >
-                <RotateCcw className="w-3 h-3" />
-                <span>Retry</span>
-              </button>
-            )}
+            <button
+              type="button"
+              data-testid="pinky-retry-btn"
+              onClick={() => submitQuery(failedQuery, { isRetry: true })}
+              className="inline-flex items-center gap-1 rounded border border-rose-500/40 bg-[#191418] px-2.5 py-1 text-[11px] font-semibold text-rose-200 hover:border-rose-400 hover:text-white transition-colors cursor-pointer"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>Retry</span>
+            </button>
           </div>
         )}
         <div ref={messagesEndRef} />

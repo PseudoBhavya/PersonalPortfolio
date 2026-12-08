@@ -1,0 +1,988 @@
+"use client";
+
+import { Pause, Play, SkipBack, SkipForward } from "lucide-react";
+import React from "react";
+import { cn } from "@/lib/utils";
+
+export interface NowPlayingTrack {
+  title: string;
+  artist: string;
+  /** Length in seconds. */
+  duration: number;
+  /** Which built-in label design is printed on the disc (0, 1 or 2). */
+  artwork?: number;
+}
+
+const FALLBACK_TRACKS: NowPlayingTrack[] = [
+  { title: "House Groove", artist: "House · Deep Session", duration: 18, artwork: 1 },
+];
+
+// 33⅓ rpm is 200°/s, one turn every 1.8s.
+const CRUISE = 200;
+const CRUISE_MS = 1800;
+const MAX_OMEGA = 2160;
+const COAST_TAU = 0.45;
+const SPIN_UP_TAU = 0.22;
+const SPIN_DOWN_TAU = 0.2;
+const SETTLE_EPSILON = 2;
+const DEAD_ZONE = 10;
+const VELOCITY_WINDOW_MS = 80;
+const STALE_MOVE_MS = 60;
+const HOLD_SETTLE_S = 0.05;
+const BAR_COUNT = 5;
+const BAR_REST = 0.14;
+const BAR_DECAY_S = 0.3;
+const BAR_ATTACK_S = 0.08;
+const RUBBER_MAX = 18;
+const SEEK_STEP = 5;
+const RESTART_THRESHOLD = 3;
+const MAX_DT = 0.05;
+const ROLL_MS = 220;
+const EASE_OUT = "cubic-bezier(0.23, 1, 0.32, 1)";
+const RUBBER_RETURN = "transform 450ms cubic-bezier(0.34, 1.4, 0.64, 1)";
+
+const ROLL_KEYFRAMES = `@keyframes now-playing-in-up{from{transform:translateY(90%);opacity:0}to{transform:none;opacity:1}}
+@keyframes now-playing-out-up{from{transform:none;opacity:1}to{transform:translateY(-90%);opacity:0}}
+@keyframes now-playing-in-down{from{transform:translateY(-90%);opacity:0}to{transform:none;opacity:1}}
+@keyframes now-playing-out-down{from{transform:none;opacity:1}to{transform:translateY(90%);opacity:0}}
+@media (prefers-reduced-motion:reduce){.now-playing-roll{animation:none!important}.now-playing-roll-prev{display:none}}`;
+
+function clamp(value: number, min: number, max: number) {
+  return Math.min(Math.max(value, min), max);
+}
+
+function damp(distance: number, max: number) {
+  return max * (1 - Math.exp(-distance / max));
+}
+
+function formatTime(seconds: number) {
+  const s = Math.max(0, Math.floor(seconds));
+  return `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, "0")}`;
+}
+
+function hash(n: number) {
+  const s = Math.sin(n * 127.1) * 43_758.5453;
+  return s - Math.floor(s);
+}
+
+function noise(x: number) {
+  const i = Math.floor(x);
+  const f = x - i;
+  const u = f * f * (3 - 2 * f);
+  return hash(i) * (1 - u) + hash(i + 1) * u;
+}
+
+function barLevel(index: number, t: number) {
+  return (
+    0.6 * noise(t * 4.3 + index * 17.3) +
+    0.4 * noise(t * 9.1 + index * 31.7 + 100)
+  );
+}
+
+function scrubGain(speed: number) {
+  const excess = Math.max(0, Math.abs(speed) - CRUISE) / CRUISE;
+  return 1 + 1.5 * excess ** 1.5;
+}
+
+function trackRate(omega: number) {
+  return (omega / CRUISE) * scrubGain(omega);
+}
+
+function rotate(angle: number) {
+  return `rotate(${Math.round((angle % 360) * 100) / 100}deg)`;
+}
+
+interface Engine {
+  angle: number;
+  omega: number;
+  time: number;
+  duration: number;
+  playing: boolean;
+  held: boolean;
+  barDrag: boolean;
+  pointerId: number | null;
+  visible: boolean;
+  reduced: boolean;
+  env: number;
+  scrubOmega: number;
+  pointerAngle: number;
+  center: { x: number; y: number };
+  lastMoveAt: number;
+  samples: { t: number; a: number }[];
+  cruise: Animation | null;
+  cruiseAngle: number;
+}
+
+function createEngine(duration: number, playing: boolean): Engine {
+  return {
+    angle: 0,
+    omega: playing ? CRUISE : 0,
+    time: 0,
+    duration,
+    playing,
+    held: false,
+    barDrag: false,
+    pointerId: null,
+    visible: true,
+    reduced: false,
+    env: 0,
+    scrubOmega: 0,
+    pointerAngle: 0,
+    center: { x: 0, y: 0 },
+    lastMoveAt: 0,
+    samples: [],
+    cruise: null,
+    cruiseAngle: 0,
+  };
+}
+
+function readAngle(e: Engine) {
+  if (e.cruise && e.cruise.currentTime !== null) {
+    return e.cruiseAngle + (Number(e.cruise.currentTime) / CRUISE_MS) * 360;
+  }
+  return e.angle;
+}
+
+function stopCruise(e: Engine, disc: HTMLElement | null) {
+  if (!e.cruise) return;
+  e.angle = readAngle(e);
+  if (disc) {
+    disc.style.transform = rotate(e.angle);
+  }
+  e.cruise.cancel();
+  e.cruise = null;
+}
+
+function startCruise(e: Engine, disc: HTMLElement | null) {
+  if (e.cruise || e.reduced || !disc || typeof disc.animate !== "function") {
+    return;
+  }
+  e.angle %= 360;
+  e.cruiseAngle = e.angle;
+  e.cruise = disc.animate(
+    [
+      { transform: `rotate(${e.angle}deg)` },
+      { transform: `rotate(${e.angle + 360}deg)` },
+    ],
+    { duration: CRUISE_MS, iterations: Number.POSITIVE_INFINITY }
+  );
+  if (!e.visible) {
+    e.cruise.pause();
+  }
+}
+
+function integrateDisc(e: Engine, dt: number, disc: HTMLElement | null) {
+  const target = e.playing ? CRUISE : 0;
+  if (e.reduced) {
+    e.omega = target;
+    e.time += e.playing ? dt : 0;
+    return;
+  }
+  if (e.cruise) {
+    e.omega = CRUISE;
+    e.time += dt;
+    return;
+  }
+  let tau = SPIN_UP_TAU;
+  if (Math.abs(e.omega) > Math.abs(target)) {
+    tau = e.playing ? COAST_TAU : SPIN_DOWN_TAU;
+  }
+  e.omega = target + (e.omega - target) * Math.exp(-dt / tau);
+  if (Math.abs(e.omega - target) < SETTLE_EPSILON) {
+    e.omega = target;
+  }
+  e.angle += e.omega * dt;
+  e.time += trackRate(e.omega) * dt;
+  if (e.playing && e.omega === CRUISE) {
+    startCruise(e, disc);
+  }
+}
+
+function meterTarget(e: Engine) {
+  if (e.held) {
+    return clamp(Math.abs(e.scrubOmega) / CRUISE, 0, 1);
+  }
+  return clamp(Math.abs(e.omega) / CRUISE, 0, 1);
+}
+
+function updateMeter(e: Engine, dt: number, bars: (HTMLElement | null)[]) {
+  const target = meterTarget(e);
+  if (e.reduced) {
+    e.env = e.playing ? 1 : 0;
+  } else if (target > e.env) {
+    e.env = Math.min(target, e.env + dt / BAR_ATTACK_S);
+  } else {
+    e.env = Math.max(target, e.env - dt / BAR_DECAY_S);
+  }
+  const t = e.reduced ? 0.37 : e.time;
+  for (const [i, bar] of bars.entries()) {
+    if (bar) {
+      const level = BAR_REST + (1 - BAR_REST) * barLevel(i, t) * e.env;
+      bar.style.transform = `scaleY(${level.toFixed(3)})`;
+    }
+  }
+}
+
+function rpmLabel(e: Engine) {
+  if (e.held) return `${Math.round(e.scrubOmega / 6)} rpm`;
+  if (e.omega === CRUISE) return "33⅓ rpm";
+  return `${Math.round(e.omega / 6)} rpm`;
+}
+
+function paint(
+  e: Engine,
+  disc: HTMLElement | null,
+  fill: HTMLElement | null,
+  rpm: HTMLElement | null
+) {
+  if (disc && !e.cruise) {
+    disc.style.transform = rotate(e.angle);
+  }
+  if (fill) {
+    const p = e.duration > 0 ? clamp(e.time / e.duration, 0, 1) : 0;
+    fill.style.transform = `scaleX(${p.toFixed(4)})`;
+  }
+  const label = rpmLabel(e);
+  if (rpm && rpm.textContent !== label) {
+    rpm.textContent = label;
+  }
+}
+
+interface RollDigitProps {
+  value: string;
+  direction: 1 | -1;
+}
+
+function RollDigit({ value, direction }: RollDigitProps) {
+  const [state, setState] = React.useState<{
+    current: string;
+    previous: string | null;
+    count: number;
+    direction: 1 | -1;
+  }>({ current: value, previous: null, count: 0, direction });
+
+  if (state.current !== value) {
+    setState({
+      current: value,
+      previous: state.current,
+      count: state.count + 1,
+      direction,
+    });
+  }
+
+  const up = state.direction > 0;
+  const timing = `${ROLL_MS}ms ${EASE_OUT} both`;
+
+  return (
+    <span className="relative inline-block h-[1lh] overflow-hidden">
+      {state.previous !== null && (
+        <span
+          className="now-playing-roll now-playing-roll-prev absolute inset-0"
+          key={`p${state.count}`}
+          style={{
+            animation: `${up ? "now-playing-out-up" : "now-playing-out-down"} ${timing}`,
+          }}
+        >
+          {state.previous}
+        </span>
+      )}
+      <span
+        className="now-playing-roll block"
+        key={`c${state.count}`}
+        style={
+          state.count > 0
+            ? {
+                animation: `${up ? "now-playing-in-up" : "now-playing-in-down"} ${timing}`,
+              }
+            : undefined
+        }
+      >
+        {state.current}
+      </span>
+    </span>
+  );
+}
+
+function RollingTime({ seconds, direction }: { seconds: number; direction: 1 | -1 }) {
+  const chars = formatTime(seconds).split("").reverse();
+  return (
+    <span aria-hidden="true" className="inline-flex flex-row-reverse">
+      {chars.map((char, slot) =>
+        char === ":" ? (
+          <span key="colon">:</span>
+        ) : (
+          <RollDigit direction={direction} key={`slot-${slot}`} value={char} />
+        )
+      )}
+    </span>
+  );
+}
+
+const INK = "fill-zinc-900";
+const ACCENT = "fill-zinc-500";
+const DOT_GRID = Array.from({ length: 25 }, (_, i) => ({
+  x: 26 + (i % 5) * 12,
+  y: 26 + Math.floor(i / 5) * 12,
+  lit: i === 8,
+}));
+
+function LabelArt({ variant }: { variant: number }) {
+  if (variant === 1) {
+    return (
+      <g>
+        <path className={ACCENT} d="M50 50 L50 8 A42 42 0 0 1 92 50 Z" />
+        <path className={INK} d="M50 50 L8 50 A42 42 0 0 1 50 8 Z" />
+        <rect className={INK} height="6" rx="1" width="30" x="50" y="62" />
+        <rect className={INK} height="6" rx="1" width="20" x="50" y="72" />
+      </g>
+    );
+  }
+  if (variant === 2) {
+    return (
+      <g>
+        {DOT_GRID.map((dot) => (
+          <circle
+            className={dot.lit ? ACCENT : INK}
+            cx={dot.x}
+            cy={dot.y}
+            key={`${dot.x}-${dot.y}`}
+            r={dot.lit ? 5.5 : 2.6}
+          />
+        ))}
+      </g>
+    );
+  }
+  return (
+    <g>
+      <circle className={ACCENT} cx="64" cy="36" r="20" />
+      <rect className={INK} height="5" width="64" x="18" y="60" />
+      <rect className={INK} height="5" width="52" x="18" y="70" />
+      <rect className={INK} height="5" width="40" x="18" y="80" />
+    </g>
+  );
+}
+
+const GROOVES = [28, 31, 34, 37, 40, 43, 46];
+
+function Disc({ artwork }: { artwork: number }) {
+  const clipId = React.useId();
+  return (
+    <svg aria-hidden="true" className="size-full" viewBox="0 0 100 100">
+      <circle className="fill-zinc-900 dark:fill-black" cx="50" cy="50" r="50" />
+      {GROOVES.map((r) => (
+        <circle
+          className="fill-none stroke-white/[0.08]"
+          cx="50"
+          cy="50"
+          key={r}
+          r={r}
+          strokeWidth="0.6"
+        />
+      ))}
+      <circle
+        className="fill-none stroke-white/[0.16]"
+        cx="50"
+        cy="50"
+        r="49"
+        strokeWidth="0.8"
+      />
+      <clipPath id={clipId}>
+        <circle cx="50" cy="50" r="24" />
+      </clipPath>
+      <circle className="fill-zinc-100" cx="50" cy="50" r="24" />
+      <g clipPath={`url(#${clipId})`} transform="translate(26 26) scale(0.48)">
+        <LabelArt variant={artwork} />
+      </g>
+      <circle className="fill-white dark:fill-zinc-900" cx="50" cy="50" r="1.8" />
+    </svg>
+  );
+}
+
+function Tonearm({ down }: { down: boolean }) {
+  return (
+    <svg
+      aria-hidden="true"
+      className="pointer-events-none absolute -top-1 -right-3 h-[75%] w-auto origin-[77.5%_10%] transition-transform duration-500 ease-[cubic-bezier(0.77,0,0.175,1)] motion-reduce:transition-none"
+      style={{ transform: down ? "rotate(11deg)" : "rotate(-8deg)" }}
+      viewBox="0 0 40 110"
+    >
+      <circle
+        className="fill-zinc-200 stroke-zinc-300 dark:fill-zinc-700 dark:stroke-zinc-600"
+        cx="31"
+        cy="11"
+        r="8"
+      />
+      <circle className="fill-zinc-400" cx="31" cy="11" r="3" />
+      <path
+        className="fill-none stroke-zinc-400 dark:stroke-zinc-500"
+        d="M31 11 L31 70 L18 92"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="2.5"
+      />
+      <rect
+        className="fill-zinc-600 dark:fill-zinc-300"
+        height="12"
+        rx="1.5"
+        transform="rotate(32 16 96)"
+        width="7"
+        x="12.5"
+        y="90"
+      />
+    </svg>
+  );
+}
+
+export interface NowPlayingProps {
+  tracks?: NowPlayingTrack[];
+  defaultTrack?: number;
+  autoPlay?: boolean;
+  isPlayingExternal?: boolean;
+  onTogglePlay?: () => void;
+  accent?: string;
+  compact?: boolean;
+  onTrackChange?: (index: number) => void;
+  onSeek?: (seconds: number) => void;
+  className?: string;
+}
+
+const ICON_BUTTON =
+  "inline-flex size-6 items-center justify-center rounded-full text-zinc-300 transition-colors duration-150 hover:bg-zinc-800 hover:text-white active:bg-zinc-700 focus-visible:outline-none";
+
+const FRAME_COMPACT =
+  "@container/now-playing w-[240px] sm:w-[255px] rounded-xl border border-zinc-800 px-3 py-2.5 shadow-[0_20px_50px_rgba(0,0,0,0.92)] select-none shrink-0 bg-black";
+
+const FRAME_DEFAULT =
+  "@container/now-playing w-[320px] sm:w-[360px] rounded-2xl border border-zinc-800 p-5 shadow-[0_20px_50px_rgba(0,0,0,0.92)] select-none shrink-0 bg-black";
+
+export function VinylNowPlaying({
+  tracks = FALLBACK_TRACKS,
+  defaultTrack = 0,
+  autoPlay = true,
+  isPlayingExternal,
+  onTogglePlay,
+  accent = "#ffffff",
+  compact = true,
+  onTrackChange,
+  onSeek,
+  className,
+}: NowPlayingProps) {
+  const list = tracks.length > 0 ? tracks : FALLBACK_TRACKS;
+  const [trackIndex, setTrackIndex] = React.useState(() =>
+    clamp(defaultTrack, 0, list.length - 1)
+  );
+  const track = list[trackIndex] ?? FALLBACK_TRACKS[0];
+  const [internalPlaying, setInternalPlaying] = React.useState(autoPlay);
+  const isPlaying = isPlayingExternal !== undefined ? isPlayingExternal : internalPlaying;
+
+  const [clock, setClock] = React.useState<{ s: number; dir: 1 | -1 }>({ s: 0, dir: 1 });
+
+  const engineRef = React.useRef<Engine | null>(null);
+  if (engineRef.current === null) {
+    engineRef.current = createEngine(track.duration, isPlaying);
+  }
+
+  const rootRef = React.useRef<HTMLDivElement>(null);
+  const discRef = React.useRef<HTMLDivElement>(null);
+  const fillRef = React.useRef<HTMLDivElement>(null);
+  const railRef = React.useRef<HTMLDivElement>(null);
+  const rpmRef = React.useRef<HTMLSpanElement>(null);
+  const barRefs = React.useRef<(HTMLSpanElement | null)[]>([]);
+  const wakeRef = React.useRef<() => void>(() => undefined);
+  const clockRef = React.useRef(0);
+
+  const listRef = React.useRef(list);
+  const trackIndexRef = React.useRef(trackIndex);
+  const onTrackChangeRef = React.useRef(onTrackChange);
+
+  React.useEffect(() => {
+    listRef.current = list;
+    trackIndexRef.current = trackIndex;
+    onTrackChangeRef.current = onTrackChange;
+  }, [list, trackIndex, onTrackChange]);
+
+  React.useEffect(() => {
+    const e = engineRef.current;
+    if (!e) return;
+    if (e.playing !== isPlaying) {
+      e.playing = isPlaying;
+      if (!isPlaying) stopCruise(e, discRef.current);
+      wakeRef.current();
+    }
+  }, [isPlaying]);
+
+  React.useEffect(() => {
+    const clamped = clamp(defaultTrack, 0, Math.max(list.length - 1, 0));
+    if (clamped !== trackIndexRef.current) {
+      const e = engineRef.current;
+      if (e) {
+        e.time = 0;
+        e.duration = list[clamped]?.duration ?? 1;
+      }
+      clockRef.current = 0;
+      setClock({ s: 0, dir: 1 });
+      trackIndexRef.current = clamped;
+      setTrackIndex(clamped);
+      wakeRef.current();
+    }
+  }, [defaultTrack, list]);
+
+  const loadTrack = React.useCallback((index: number) => {
+    const all = listRef.current;
+    const nextIndex = ((index % all.length) + all.length) % all.length;
+    const e = engineRef.current;
+    if (e) {
+      e.time = 0;
+      e.duration = all[nextIndex]?.duration ?? 1;
+    }
+    trackIndexRef.current = nextIndex;
+    setTrackIndex(nextIndex);
+    onTrackChangeRef.current?.(nextIndex);
+    wakeRef.current();
+  }, []);
+
+  React.useEffect(() => {
+    const e = engineRef.current;
+    if (!e) return;
+    let raf = 0;
+    let last = 0;
+
+    const render = () => {
+      paint(e, discRef.current, fillRef.current, rpmRef.current);
+      const s = Math.floor(e.time);
+      if (s !== clockRef.current) {
+        const dir = s > clockRef.current ? 1 : -1;
+        clockRef.current = s;
+        setClock({ s, dir });
+      }
+    };
+
+    const handleEnds = () => {
+      if (e.time >= e.duration) {
+        if (e.playing && !e.held && !e.barDrag) {
+          loadTrack(trackIndexRef.current + 1);
+          return;
+        }
+        e.time = e.duration;
+      }
+      if (e.time < 0) e.time = 0;
+    };
+
+    const isAwake = () => e.playing || e.held || e.barDrag || e.omega !== 0 || e.env > 0;
+
+    const tick = (now: number) => {
+      const dt = last ? Math.min((now - last) / 1000, MAX_DT) : 0;
+      last = now;
+      if (e.held) {
+        e.scrubOmega *= Math.exp(-dt / HOLD_SETTLE_S);
+      } else if (!e.barDrag) {
+        integrateDisc(e, dt, discRef.current);
+      }
+      handleEnds();
+      updateMeter(e, dt, barRefs.current);
+      render();
+      if (isAwake() && e.visible) {
+        raf = requestAnimationFrame(tick);
+      } else {
+        raf = 0;
+        last = 0;
+      }
+    };
+
+    const wake = () => {
+      render();
+      if (raf === 0 && e.visible) {
+        last = 0;
+        raf = requestAnimationFrame(tick);
+      }
+    };
+    wakeRef.current = wake;
+
+    let inView = true;
+    const sync = () => {
+      e.visible = inView && !document.hidden;
+      if (e.visible) {
+        e.cruise?.play();
+        wake();
+      } else {
+        e.cruise?.pause();
+        cancelAnimationFrame(raf);
+        raf = 0;
+      }
+    };
+    const observer = new IntersectionObserver(([entry]) => {
+      inView = entry?.isIntersecting ?? true;
+      sync();
+    });
+    if (rootRef.current) observer.observe(rootRef.current);
+    document.addEventListener("visibilitychange", sync);
+
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const syncMotion = () => {
+      e.reduced = media.matches;
+      if (e.reduced) stopCruise(e, discRef.current);
+      wake();
+    };
+    syncMotion();
+    media.addEventListener("change", syncMotion);
+
+    return () => {
+      cancelAnimationFrame(raf);
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", sync);
+      media.removeEventListener("change", syncMotion);
+      e.cruise?.cancel();
+      e.cruise = null;
+    };
+  }, [loadTrack]);
+
+  const togglePlay = () => {
+    if (onTogglePlay) {
+      onTogglePlay();
+      return;
+    }
+    const e = engineRef.current;
+    if (!e) return;
+    const nextPlaying = !e.playing;
+    if (nextPlaying && e.time >= e.duration) e.time = 0;
+    e.playing = nextPlaying;
+    if (!nextPlaying) stopCruise(e, discRef.current);
+    setInternalPlaying(nextPlaying);
+    wakeRef.current();
+  };
+
+  const previous = () => {
+    const e = engineRef.current;
+    if (e && e.time > RESTART_THRESHOLD) {
+      e.time = 0;
+      onSeek?.(0);
+      wakeRef.current();
+      return;
+    }
+    loadTrack(trackIndexRef.current - 1);
+  };
+
+  const next = () => loadTrack(trackIndexRef.current + 1);
+
+  const pointerAngle = (e: Engine, clientX: number, clientY: number) => {
+    const dx = clientX - e.center.x;
+    const dy = clientY - e.center.y;
+    return {
+      angle: (Math.atan2(dy, dx) * 180) / Math.PI,
+      distance: Math.hypot(dx, dy),
+    };
+  };
+
+  const onDiscDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    const e = engineRef.current;
+    if (!e || event.button !== 0 || e.pointerId !== null) return;
+    e.pointerId = event.pointerId;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const rect = event.currentTarget.getBoundingClientRect();
+    e.center = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    stopCruise(e, discRef.current);
+    e.held = true;
+    e.omega = 0;
+    e.scrubOmega = 0;
+    e.pointerAngle = pointerAngle(e, event.clientX, event.clientY).angle;
+    e.lastMoveAt = performance.now();
+    e.samples = [{ t: e.lastMoveAt, a: e.angle }];
+    wakeRef.current();
+  };
+
+  const onDiscMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const e = engineRef.current;
+    if (!e?.held || e.pointerId !== event.pointerId) return;
+    const { angle, distance } = pointerAngle(e, event.clientX, event.clientY);
+    if (distance < DEAD_ZONE) {
+      e.pointerAngle = angle;
+      return;
+    }
+    let delta = angle - e.pointerAngle;
+    delta -= Math.round(delta / 360) * 360;
+    e.pointerAngle = angle;
+
+    const now = performance.now();
+    const dt = Math.max(now - e.lastMoveAt, 1) / 1000;
+    e.lastMoveAt = now;
+    const instant = clamp(delta / dt, -MAX_OMEGA, MAX_OMEGA);
+    e.scrubOmega += (instant - e.scrubOmega) * 0.35;
+
+    e.angle += delta;
+    e.time = clamp(e.time + (delta / CRUISE) * scrubGain(e.scrubOmega), 0, e.duration);
+    onSeek?.(e.time);
+
+    e.samples.push({ t: now, a: e.angle });
+    while (e.samples.length > 2 && now - (e.samples[0]?.t ?? now) > VELOCITY_WINDOW_MS) {
+      e.samples.shift();
+    }
+    if (discRef.current) discRef.current.style.transform = rotate(e.angle);
+  };
+
+  const onDiscUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    const e = engineRef.current;
+    if (!e?.held || e.pointerId !== event.pointerId) return;
+    e.pointerId = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    e.held = false;
+    const now = performance.now();
+    const first = e.samples[0];
+    let velocity = 0;
+    if (first && now - e.lastMoveAt < STALE_MOVE_MS && now > first.t) {
+      velocity = ((e.angle - first.a) / (now - first.t)) * 1000;
+    }
+    e.omega = e.reduced ? 0 : clamp(velocity, -MAX_OMEGA, MAX_OMEGA);
+    e.scrubOmega = 0;
+    wakeRef.current();
+  };
+
+  const seekFromPointer = (clientX: number) => {
+    const e = engineRef.current;
+    const rail = railRef.current;
+    if (!(e && rail?.parentElement)) return;
+    const rect = rail.parentElement.getBoundingClientRect();
+    const x = clientX - rect.left;
+    e.time = clamp(x / rect.width, 0, 1) * e.duration;
+    onSeek?.(e.time);
+
+    let over = 0;
+    if (x < 0) over = -damp(-x, RUBBER_MAX);
+    else if (x > rect.width) over = damp(x - rect.width, RUBBER_MAX);
+    const stretch = 1 + Math.abs(over) / rect.width;
+    const thin = 1 - (0.35 * Math.abs(over)) / RUBBER_MAX;
+    rail.style.transition = "none";
+    rail.style.transformOrigin = over < 0 ? "right center" : "left center";
+    rail.style.transform = over === 0 ? "" : `scale(${stretch.toFixed(4)}, ${thin.toFixed(3)})`;
+    wakeRef.current();
+  };
+
+  const onBarDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    const e = engineRef.current;
+    if (!e || event.button !== 0 || e.pointerId !== null) return;
+    e.pointerId = event.pointerId;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    e.barDrag = true;
+    seekFromPointer(event.clientX);
+  };
+
+  const onBarMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const e = engineRef.current;
+    if (e?.barDrag && e.pointerId === event.pointerId) seekFromPointer(event.clientX);
+  };
+
+  const onBarUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    const e = engineRef.current;
+    if (!e?.barDrag || e.pointerId !== event.pointerId) return;
+    e.pointerId = null;
+    e.barDrag = false;
+    const rail = railRef.current;
+    if (rail) {
+      rail.style.transition = RUBBER_RETURN;
+      rail.style.transform = "";
+    }
+    wakeRef.current();
+  };
+
+  const onBarKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const e = engineRef.current;
+    if (!e) return;
+    const targets: Record<string, number> = {
+      ArrowRight: e.time + SEEK_STEP,
+      ArrowUp: e.time + SEEK_STEP,
+      ArrowLeft: e.time - SEEK_STEP,
+      ArrowDown: e.time - SEEK_STEP,
+      Home: 0,
+      End: e.duration - 1,
+    };
+    const target = targets[event.key];
+    if (target === undefined) return;
+    event.preventDefault();
+    e.time = clamp(target, 0, e.duration);
+    onSeek?.(e.time);
+    wakeRef.current();
+  };
+
+  const discSizeClass = compact ? "size-11" : "@[22rem]/now-playing:size-32 size-28";
+
+  return (
+    <div
+      className={cn(compact ? FRAME_COMPACT : FRAME_DEFAULT, className)}
+      ref={rootRef}
+      style={
+        {
+          "--now-playing-accent": accent,
+          backgroundColor: "#000000",
+          borderColor: "#27272a",
+        } as React.CSSProperties
+      }
+    >
+      <style>{ROLL_KEYFRAMES}</style>
+      <div className="flex items-center gap-3.5">
+        <div className={cn("relative shrink-0", discSizeClass)}>
+          <div
+            className="size-full cursor-grab touch-none select-none rounded-full shadow-[0_6px_16px_-6px_rgba(0,0,0,0.8)] active:cursor-grabbing"
+            data-now-playing-disc=""
+            onLostPointerCapture={onDiscUp}
+            onPointerCancel={onDiscUp}
+            onPointerDown={onDiscDown}
+            onPointerMove={onDiscMove}
+            onPointerUp={onDiscUp}
+            ref={discRef}
+            title="Spin to scrub track"
+          >
+            <Disc artwork={track.artwork ?? trackIndex % 3} />
+          </div>
+          <Tonearm down={isPlaying} />
+        </div>
+
+        <div className="min-w-0 flex-1 pl-2">
+          <div className="flex items-center gap-1.5">
+            <span aria-hidden="true" className="flex h-2.5 items-end gap-[2px]">
+              {Array.from({ length: BAR_COUNT }, (_, i) => (
+                <span
+                  className="h-full w-[1.5px] origin-bottom rounded-[1px] bg-(--now-playing-accent)"
+                  key={i}
+                  ref={(node) => {
+                    barRefs.current[i] = node;
+                  }}
+                  style={{ transform: `scaleY(${BAR_REST})` }}
+                />
+              ))}
+            </span>
+            <span className="font-mono text-[8px] uppercase tracking-widest text-white font-semibold">
+              LIVE AUDIO
+            </span>
+          </div>
+          <h2 className="mt-0.5 truncate font-sans text-xs font-bold text-white leading-tight tracking-tight">
+            {track.title}
+          </h2>
+          <p className="truncate font-sans text-[10px] text-zinc-400 leading-tight">
+            {track.artist}
+          </p>
+          {!compact && (
+            <span
+              className="mt-0.5 inline-block font-mono text-[9px] text-zinc-400 tabular-nums"
+              ref={rpmRef}
+            >
+              {isPlaying ? "33⅓ rpm" : "0 rpm"}
+            </span>
+          )}
+        </div>
+      </div>
+
+      <div className={compact ? "mt-2" : "mt-5"}>
+        <div
+          aria-label="Seek"
+          aria-valuemax={track.duration}
+          aria-valuemin={0}
+          aria-valuenow={clock.s}
+          aria-valuetext={`${formatTime(clock.s)} of ${formatTime(track.duration)}`}
+          className="group/seek -my-1.5 cursor-pointer touch-none py-1.5 outline-none"
+          onKeyDown={onBarKey}
+          onLostPointerCapture={onBarUp}
+          onPointerCancel={onBarUp}
+          onPointerDown={onBarDown}
+          onPointerMove={onBarMove}
+          onPointerUp={onBarUp}
+          role="slider"
+          tabIndex={0}
+        >
+          <div className="h-1 bg-zinc-800 rounded-full overflow-hidden">
+            <div
+              className="h-full overflow-hidden rounded-full ring-zinc-400 ring-offset-1 group-focus-visible/seek:ring-1"
+              ref={railRef}
+            >
+              <div
+                className="h-full w-full origin-left bg-(--now-playing-accent)"
+                ref={fillRef}
+                style={{ transform: "scaleX(0)" }}
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {compact ? (
+        <div className="mt-1.5 flex items-center justify-between">
+          <span className="font-mono text-[9px] text-white tabular-nums w-8">
+            <RollingTime direction={clock.dir} seconds={clock.s} />
+          </span>
+          <div className="flex items-center justify-center gap-2">
+            <button
+              aria-label="Previous track"
+              className={ICON_BUTTON}
+              onClick={previous}
+              type="button"
+            >
+              <SkipBack className="size-3" fill="currentColor" />
+            </button>
+            <button
+              aria-label={isPlaying ? "Pause" : "Play"}
+              className="inline-flex size-6 items-center justify-center rounded-full bg-white text-black font-bold transition-all active:scale-95 hover:bg-zinc-200 cursor-pointer"
+              onClick={togglePlay}
+              type="button"
+            >
+              {isPlaying ? (
+                <Pause className="size-3" fill="currentColor" />
+              ) : (
+                <Play className="size-3 translate-x-px" fill="currentColor" />
+              )}
+            </button>
+            <button
+              aria-label="Next track"
+              className={ICON_BUTTON}
+              onClick={next}
+              type="button"
+            >
+              <SkipForward className="size-3" fill="currentColor" />
+            </button>
+          </div>
+          <span className="font-mono text-[9px] text-zinc-400 tabular-nums w-8 text-right">
+            {formatTime(track.duration)}
+          </span>
+        </div>
+      ) : (
+        <>
+          <div className="mt-1.5 flex justify-between font-mono text-[10px] text-white tabular-nums">
+            <RollingTime direction={clock.dir} seconds={clock.s} />
+            <span className="text-zinc-300">{formatTime(track.duration)}</span>
+          </div>
+          <div className="mt-4 flex items-center justify-center gap-2.5">
+            <button
+              aria-label="Previous track"
+              className={ICON_BUTTON}
+              onClick={previous}
+              type="button"
+            >
+              <SkipBack className="size-4" fill="currentColor" />
+            </button>
+            <button
+              aria-label={isPlaying ? "Pause" : "Play"}
+              className="inline-flex size-10 items-center justify-center rounded-full bg-white text-black font-bold transition-all active:scale-95 shadow-md hover:bg-zinc-200 cursor-pointer"
+              onClick={togglePlay}
+              type="button"
+            >
+              {isPlaying ? (
+                <Pause className="size-4" fill="currentColor" />
+              ) : (
+                <Play className="size-4 translate-x-px" fill="currentColor" />
+              )}
+            </button>
+            <button
+              aria-label="Next track"
+              className={ICON_BUTTON}
+              onClick={next}
+              type="button"
+            >
+              <SkipForward className="size-4" fill="currentColor" />
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+export default VinylNowPlaying;

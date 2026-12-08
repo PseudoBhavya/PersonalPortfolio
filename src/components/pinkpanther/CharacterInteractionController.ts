@@ -1,21 +1,24 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { PinkyAnimationKey } from './PinkPantherAnimator';
 
 export type CharacterInteractionState =
   | 'idle'
   | 'greeting'
-  | 'cursorTracking'
-  | 'curious'
-  | 'typing'
   | 'thinking'
-  | 'surprised'
-  | 'proud'
-  | 'confused'
   | 'responding'
   | 'approving'
+  | 'confused'
+  | 'proud'
+  | 'surprised'
   | 'introducing'
-  | 'footballCelebration';
+  | 'dance'
+  | 'death'
+  | 'bow'
+  | 'ambient';
+
+export type PinkyActionButtonId = 'dance' | 'death' | 'bow';
 
 export type NamedLookTarget =
   | 'chatInput'
@@ -26,465 +29,531 @@ export type NamedLookTarget =
   | 'projectLinks';
 
 export interface ScreenLookCoordinate {
-  /** Normalized screen coordinate [-1..1] (-1 = far left, +1 = far right) */
   x: number;
-  /** Normalized screen coordinate [-1..1] (-1 = bottom, +1 = top) */
   y: number;
 }
 
 export type LookTargetInput = NamedLookTarget | ScreenLookCoordinate | HTMLElement | null;
 
-export type GreetingVariant = 'first-visit' | 'revisit';
-
 export interface CharacterControllerSnapshot {
   state: CharacterInteractionState;
-  stateEnteredAt: number;
-  greetingVariant: GreetingVariant;
-  directVisitorEyeContact: boolean;
-  /** Resolved normalized [-1..1] target when contextual gaze is active */
-  contextualTarget: ScreenLookCoordinate | null;
-  activeNamedTarget: NamedLookTarget | null;
-  /** Pulsed on each keystroke during typing for subtle micro-reactions */
-  typingPulseAt: number;
-  /** Voice cadence envelope [0..1] when speaking/responding */
-  speechEnergy: number;
-  /** Incremented on each easter-egg/special reaction trigger */
-  reactionSeq: number;
+  clip: PinkyAnimationKey;
+  /** Monotonic command counter so PinkPantherScene detects exact transition & replay requests */
+  clipCommandSeq: number;
+  /** Optional fade override in seconds (clamped [0.25, 0.4] inside animator) */
+  fadeDurationSec: number;
+  /** Active manual right-side button when triggered */
+  activeButtonAction: PinkyActionButtonId | null;
 }
 
-/**
- * Strict animation priority hierarchy (higher number wins):
- * 1. Greeting (60)
- * 2. Surprised / special interaction (50)
- * 3. Thinking / responding / approving (40)
- * 4. Curious / confused / proud / typing (30)
- * 5. Contextual eye tracking (20)
- * 6. Normal idle / cursorTracking (10)
- */
-const STATE_PRIORITY: Record<CharacterInteractionState, number> = {
-  footballCelebration: 70,
-  greeting: 60,
-  surprised: 50,
-  thinking: 40,
-  responding: 40,
-  approving: 40,
-  introducing: 35,
-  curious: 30,
-  confused: 30,
-  proud: 30,
-  typing: 25,
-  cursorTracking: 10,
-  idle: 10,
-};
+/** Ambient autonomous cycle during 9s+ chatbot/user inactivity */
+const AMBIENT_BEHAVIOR_SEQUENCE: Array<{
+  clip: PinkyAnimationKey;
+  holdMs: number;
+  idleGapMs: number;
+}> = [
+  { clip: 'Look around', holdMs: 5200, idleGapMs: 4200 },
+  { clip: 'Arms folded', holdMs: 4200, idleGapMs: 4200 },
+  { clip: 'Standing', holdMs: 4800, idleGapMs: 4200 },
+  { clip: 'Peek', holdMs: 3900, idleGapMs: 4200 },
+  { clip: 'Laugh 2', holdMs: 3600, idleGapMs: 4800 },
+];
 
-const REVISIT_STORAGE_KEY = 'pinky-section-visited-v1';
-
-export function measureElementScreenCoord(el: HTMLElement): ScreenLookCoordinate {
-  const rect = el.getBoundingClientRect();
-  const cx = rect.left + rect.width * 0.5;
-  const cy = rect.top + rect.height * 0.5;
-  const w = Math.max(window.innerWidth, 1);
-  const h = Math.max(window.innerHeight, 1);
-  return {
-    x: Math.max(-1, Math.min(1, (cx / w) * 2 - 1)),
-    y: Math.max(-1, Math.min(1, -((cy / h) * 2 - 1))),
-  };
-}
+const INACTIVITY_START_MS = 9000;
 
 /**
- * Central priority-based interaction controller managing Pink Panther's 11 states,
- * registered UI targets, easter eggs, and non-conflicting state transitions without
- * driving per-frame React re-renders.
+ * Coordinates Pink Panther's 13 skeletal clips across chatbot states (Idle, Arms folded,
+ * Talking, contextual Nodding/Shaking/Laugh), the 3 right-side action buttons
+ * (Dance, Death 3, Bow), and autonomous inactivity ambient behaviors.
  */
 export function useCharacterInteractionController() {
   const [state, setState] = useState<CharacterInteractionState>('idle');
-  const [isJuggling, setIsJuggling] = useState<boolean>(false);
-  const juggleTimerRef = useRef<number | null>(null);
+  const [activeAction, setActiveAction] = useState<PinkyActionButtonId | null>(null);
 
   const snapshotRef = useRef<CharacterControllerSnapshot>({
     state: 'idle',
-    stateEnteredAt: 0,
-    greetingVariant: 'first-visit',
-    directVisitorEyeContact: false,
-    contextualTarget: null,
-    activeNamedTarget: null,
-    typingPulseAt: 0,
-    speechEnergy: 0,
-    reactionSeq: 0,
+    clip: 'Idle',
+    clipCommandSeq: 1,
+    fadeDurationSec: 0.32,
+    activeButtonAction: null,
   });
 
-  const registeredTargetsRef = useRef<Partial<Record<NamedLookTarget, HTMLElement | null>>>({});
-  const stateTimerRef = useRef<number | null>(null);
-  const responseFollowTimerRef = useRef<number | null>(null);
+  const actionTimerRef = useRef<number | null>(null);
+  const reactionTimerRef = useRef<number | null>(null);
+  const inactivityStartTimerRef = useRef<number | null>(null);
+  const ambientStepTimerRef = useRef<number | null>(null);
+  const ambientIndexRef = useRef<number>(0);
+  const isBusyRef = useRef<boolean>(false);
   const introClickHookRef = useRef<(() => void) | null>(null);
 
-  const clearStateTimer = useCallback(() => {
-    if (stateTimerRef.current !== null) {
-      window.clearTimeout(stateTimerRef.current);
-      stateTimerRef.current = null;
+  const clearActionTimers = useCallback(() => {
+    if (actionTimerRef.current !== null) {
+      window.clearTimeout(actionTimerRef.current);
+      actionTimerRef.current = null;
     }
-    if (responseFollowTimerRef.current !== null) {
-      window.clearTimeout(responseFollowTimerRef.current);
-      responseFollowTimerRef.current = null;
+    if (reactionTimerRef.current !== null) {
+      window.clearTimeout(reactionTimerRef.current);
+      reactionTimerRef.current = null;
     }
   }, []);
 
-  const resolveLookTarget = useCallback((target: LookTargetInput): ScreenLookCoordinate | null => {
-    if (!target) return null;
-    if (typeof target === 'string') {
-      const el = registeredTargetsRef.current[target];
-      return el ? measureElementScreenCoord(el) : null;
+  const clearAmbientTimers = useCallback(() => {
+    if (inactivityStartTimerRef.current !== null) {
+      window.clearTimeout(inactivityStartTimerRef.current);
+      inactivityStartTimerRef.current = null;
     }
-    if (typeof HTMLElement !== 'undefined' && target instanceof HTMLElement) {
-      return measureElementScreenCoord(target);
+    if (ambientStepTimerRef.current !== null) {
+      window.clearTimeout(ambientStepTimerRef.current);
+      ambientStepTimerRef.current = null;
     }
-    if (typeof target === 'object' && 'x' in target && 'y' in target) {
-      return {
-        x: Math.max(-1, Math.min(1, target.x)),
-        y: Math.max(-1, Math.min(1, target.y)),
-      };
-    }
-    return null;
   }, []);
 
-  const transitionTo = useCallback(
+  const commitClipState = useCallback(
     (
-      next: CharacterInteractionState,
+      nextState: CharacterInteractionState,
+      clip: PinkyAnimationKey,
       options?: {
-        force?: boolean;
-        lookTarget?: LookTargetInput;
-        durationMs?: number;
-        returnTo?: CharacterInteractionState;
-        directVisitor?: boolean;
+        buttonAction?: PinkyActionButtonId | null;
+        fadeDurationSec?: number;
+        forceReissue?: boolean;
       }
-    ): boolean => {
-      const cur = snapshotRef.current.state;
-      const curPri = STATE_PRIORITY[cur];
-      const nextPri = STATE_PRIORITY[next];
+    ) => {
+      const prev = snapshotRef.current;
+      const nextButton = options?.buttonAction ?? null;
+      const shouldIncrementSeq =
+        Boolean(options?.forceReissue) ||
+        prev.clip !== clip ||
+        prev.state !== nextState ||
+        prev.activeButtonAction !== nextButton;
 
-      if (!options?.force && nextPri < curPri) {
-        return false;
-      }
-
-      clearStateTimer();
-
-      const named = typeof options?.lookTarget === 'string' ? options.lookTarget : null;
-      const resolvedCoord =
-        options?.lookTarget !== undefined ? resolveLookTarget(options.lookTarget) : null;
-
-      snapshotRef.current.state = next;
-      snapshotRef.current.stateEnteredAt = performance.now();
-      snapshotRef.current.activeNamedTarget = named;
-      snapshotRef.current.contextualTarget = resolvedCoord;
-      snapshotRef.current.directVisitorEyeContact = Boolean(options?.directVisitor);
-      snapshotRef.current.reactionSeq += 1;
-
-      setState(next);
-
-      if (options?.durationMs && options.durationMs > 0) {
-        const returnState = options.returnTo ?? 'idle';
-        stateTimerRef.current = window.setTimeout(() => {
-          stateTimerRef.current = null;
-          snapshotRef.current.state = returnState;
-          snapshotRef.current.stateEnteredAt = performance.now();
-          snapshotRef.current.contextualTarget = null;
-          snapshotRef.current.activeNamedTarget = null;
-          snapshotRef.current.directVisitorEyeContact = false;
-          setState(returnState);
-        }, options.durationMs);
-      }
-
-      return true;
+      snapshotRef.current = {
+        state: nextState,
+        clip,
+        clipCommandSeq: shouldIncrementSeq ? prev.clipCommandSeq + 1 : prev.clipCommandSeq,
+        fadeDurationSec: options?.fadeDurationSec ?? 0.32,
+        activeButtonAction: nextButton,
+      };
+      setState(nextState);
+      setActiveAction(nextButton);
     },
-    [clearStateTimer, resolveLookTarget]
+    []
   );
 
-  const registerLookTarget = useCallback((name: NamedLookTarget, element: HTMLElement | null) => {
-    registeredTargetsRef.current[name] = element;
-  }, []);
+  const scheduleAmbientStepRef = useRef<() => void>(() => {});
+  const armInactivityTimerRef = useRef<() => void>(() => {});
 
-  const setCharacterLookTarget = useCallback(
-    (target: LookTargetInput) => {
-      const coord = resolveLookTarget(target);
-      snapshotRef.current.activeNamedTarget = typeof target === 'string' ? target : null;
-      snapshotRef.current.contextualTarget = coord;
-    },
-    [resolveLookTarget]
-  );
-
-  // Visitor enters / revisits the assistant section -> greeting nod with revisit variation
-  const onSectionEnter = useCallback(() => {
-    let variant: GreetingVariant = 'first-visit';
-    if (typeof window !== 'undefined') {
-      try {
-        if (window.sessionStorage.getItem(REVISIT_STORAGE_KEY) === '1') {
-          variant = 'revisit';
-        } else {
-          window.sessionStorage.setItem(REVISIT_STORAGE_KEY, '1');
-        }
-      } catch {
-        // Ignore restricted sessionStorage
-      }
-    }
-    snapshotRef.current.greetingVariant = variant;
-    transitionTo('greeting', {
-      force: true,
-      directVisitor: true,
-      durationMs: variant === 'revisit' ? 1650 : 1950,
-      returnTo: 'idle',
-    });
-  }, [transitionTo]);
+  const enterIdleAndArmInactivity = useCallback(() => {
+    isBusyRef.current = false;
+    clearActionTimers();
+    commitClipState('idle', 'Idle', { buttonAction: null, fadeDurationSec: 0.34 });
+    armInactivityTimerRef.current();
+  }, [clearActionTimers, commitClipState]);
 
   useEffect(() => {
-    const t = window.setTimeout(() => onSectionEnter(), 140);
-    return () => {
-      window.clearTimeout(t);
-      if (juggleTimerRef.current !== null) {
-        window.clearTimeout(juggleTimerRef.current);
-      }
-      clearStateTimer();
-    };
-  }, [clearStateTimer, onSectionEnter]);
+    scheduleAmbientStepRef.current = () => {
+      if (isBusyRef.current || snapshotRef.current.state !== 'idle') return;
 
-  // Event handlers mapped cleanly to visitor actions
-  const onHoverSuggestedQuestion = useCallback(
-    (target?: LookTargetInput) => {
-      transitionTo('curious', {
-        lookTarget: target ?? 'suggestedQuestions',
+      const idx = ambientIndexRef.current % AMBIENT_BEHAVIOR_SEQUENCE.length;
+      ambientIndexRef.current = (idx + 1) % AMBIENT_BEHAVIOR_SEQUENCE.length;
+      const step = AMBIENT_BEHAVIOR_SEQUENCE[idx];
+
+      commitClipState('ambient', step.clip, {
+        buttonAction: null,
+        fadeDurationSec: 0.35,
+        forceReissue: true,
       });
+
+      ambientStepTimerRef.current = window.setTimeout(() => {
+        ambientStepTimerRef.current = null;
+        if (isBusyRef.current) return;
+
+        commitClipState('idle', 'Idle', {
+          buttonAction: null,
+          fadeDurationSec: 0.35,
+        });
+
+        ambientStepTimerRef.current = window.setTimeout(() => {
+          ambientStepTimerRef.current = null;
+          scheduleAmbientStepRef.current();
+        }, step.idleGapMs);
+      }, step.holdMs);
+    };
+
+    armInactivityTimerRef.current = () => {
+      clearAmbientTimers();
+      if (isBusyRef.current) return;
+      inactivityStartTimerRef.current = window.setTimeout(() => {
+        inactivityStartTimerRef.current = null;
+        scheduleAmbientStepRef.current();
+      }, INACTIVITY_START_MS);
+    };
+  }, [clearAmbientTimers, commitClipState]);
+
+  /** Cancels any pending/running ambient sequence immediately on user activity */
+  const cancelAmbientAndResetTimer = useCallback(
+    (rearmIfIdle: boolean) => {
+      clearAmbientTimers();
+      if (snapshotRef.current.state === 'ambient') {
+        commitClipState('idle', 'Idle', { buttonAction: null, fadeDurationSec: 0.3 });
+      }
+      if (rearmIfIdle && !isBusyRef.current) {
+        armInactivityTimerRef.current();
+      }
     },
-    [transitionTo]
+    [clearAmbientTimers, commitClipState]
   );
 
-  const onHoverLeave = useCallback(() => {
-    const cur = snapshotRef.current.state;
-    if (cur === 'curious' || cur === 'proud' || cur === 'confused') {
-      transitionTo('idle', { force: true, lookTarget: null });
-    } else if (cur === 'cursorTracking') {
-      transitionTo('idle', { force: true, lookTarget: null });
-    }
-  }, [transitionTo]);
+  // Subtle greeting on section enter, then resting Idle + inactivity timer
+  useEffect(() => {
+    const enterTimer = window.setTimeout(() => {
+      isBusyRef.current = true;
+      commitClipState('greeting', 'Nodding yes', {
+        buttonAction: null,
+        fadeDurationSec: 0.3,
+        forceReissue: true,
+      });
+      actionTimerRef.current = window.setTimeout(() => {
+        enterIdleAndArmInactivity();
+      }, 2100);
+    }, 150);
 
-  const onChatInputFocus = useCallback(() => {
-    transitionTo('typing', { lookTarget: 'chatInput' });
-  }, [transitionTo]);
+    return () => {
+      window.clearTimeout(enterTimer);
+      clearActionTimers();
+      clearAmbientTimers();
+    };
+  }, [clearActionTimers, clearAmbientTimers, commitClipState, enterIdleAndArmInactivity]);
 
-  const onChatInputBlur = useCallback(() => {
-    if (snapshotRef.current.state === 'typing') {
-      transitionTo('idle', { force: true, lookTarget: null });
-    }
-  }, [transitionTo]);
+  /**
+   * Called by PinkPantherScene when a LoopOnce clip hits its natural end frame.
+   * For Death 3 we preserve a brief comedic hold before recovering smoothly to Idle.
+   */
+  const onClipFinished = useCallback(
+    (finishedClip: PinkyAnimationKey) => {
+      const snap = snapshotRef.current;
+      if (snap.clip !== finishedClip) return;
 
-  const onChatTyping = useCallback(() => {
-    snapshotRef.current.typingPulseAt = performance.now();
-    if (snapshotRef.current.state !== 'thinking' && snapshotRef.current.state !== 'greeting') {
-      transitionTo('typing', { lookTarget: 'chatInput' });
-    }
-  }, [transitionTo]);
+      if (finishedClip === 'Death 3' && snap.state === 'death') {
+        clearActionTimers();
+        actionTimerRef.current = window.setTimeout(() => {
+          enterIdleAndArmInactivity();
+        }, 1250);
+        return;
+      }
 
-  const onChatSubmit = useCallback(() => {
-    transitionTo('thinking', { force: true, lookTarget: null });
-  }, [transitionTo]);
+      if (finishedClip === 'Bow' && snap.state === 'bow') {
+        enterIdleAndArmInactivity();
+        return;
+      }
 
-  const onAIResponseArrived = useCallback(
-    (kind: 'approving' | 'confused' | 'proud' | 'responding' = 'approving') => {
-      if (kind === 'responding') {
-        transitionTo('responding', { force: true, directVisitor: true });
-      } else if (kind === 'confused') {
-        transitionTo('confused', {
-          force: true,
-          lookTarget: 'conversationMessages',
-          durationMs: 1800,
-          returnTo: 'idle',
-        });
-      } else if (kind === 'proud') {
-        transitionTo('responding', {
-          force: true,
-          directVisitor: true,
-        });
-        responseFollowTimerRef.current = window.setTimeout(() => {
-          transitionTo('proud', {
-            force: true,
-            directVisitor: true,
-            durationMs: 1650,
-            returnTo: 'idle',
-          });
-        }, 700);
-      } else {
-        transitionTo('responding', {
-          force: true,
-          directVisitor: true,
-        });
-        responseFollowTimerRef.current = window.setTimeout(() => {
-          transitionTo('approving', {
-            force: true,
-            directVisitor: true,
-            durationMs: 1250,
-            returnTo: 'idle',
-          });
-        }, 750);
+      if (
+        (finishedClip === 'Nodding yes' ||
+          finishedClip === 'Shaking head no' ||
+          finishedClip === 'Hit 2' ||
+          finishedClip === 'Laugh 2') &&
+        (snap.state === 'approving' ||
+          snap.state === 'confused' ||
+          snap.state === 'proud' ||
+          snap.state === 'surprised' ||
+          snap.state === 'greeting')
+      ) {
+        enterIdleAndArmInactivity();
       }
     },
-    [transitionTo]
+    [clearActionTimers, enterIdleAndArmInactivity]
+  );
+
+  /** Triggers one of the 3 right-side circular buttons (Dance, Death 3, Bow) */
+  const triggerActionButton = useCallback(
+    (action: PinkyActionButtonId) => {
+      clearActionTimers();
+      clearAmbientTimers();
+      isBusyRef.current = true;
+
+      if (action === 'dance') {
+        commitClipState('dance', 'Dance', {
+          buttonAction: 'dance',
+          fadeDurationSec: 0.3,
+          forceReissue: true,
+        });
+        // Dance is LoopRepeat (1.54s/loop): groove for ~4.6s (3 loops), then fade cleanly to Idle
+        actionTimerRef.current = window.setTimeout(() => {
+          enterIdleAndArmInactivity();
+        }, 4650);
+        return;
+      }
+
+      if (action === 'death') {
+        commitClipState('death', 'Death 3', {
+          buttonAction: 'death',
+          fadeDurationSec: 0.28,
+          forceReissue: true,
+        });
+        // Safety fallback if RAF was paused; primary recovery fires via onClipFinished + 1.25s hold
+        actionTimerRef.current = window.setTimeout(() => {
+          enterIdleAndArmInactivity();
+        }, 3200);
+        return;
+      }
+
+      // action === 'bow'
+      commitClipState('bow', 'Bow', {
+        buttonAction: 'bow',
+        fadeDurationSec: 0.32,
+        forceReissue: true,
+      });
+      // Safety fallback around 6.41s clip duration; primary return fires on clip 'finished'
+      actionTimerRef.current = window.setTimeout(() => {
+        enterIdleAndArmInactivity();
+      }, 6750);
+    },
+    [clearActionTimers, clearAmbientTimers, commitClipState, enterIdleAndArmInactivity]
+  );
+
+  // Chatbot & User Input Hooks
+  const onChatInputFocus = useCallback(() => {
+    if (!isBusyRef.current) {
+      cancelAmbientAndResetTimer(true);
+    }
+  }, [cancelAmbientAndResetTimer]);
+
+  const onChatInputBlur = useCallback(() => {
+    if (!isBusyRef.current) {
+      armInactivityTimerRef.current();
+    }
+  }, []);
+
+  const onChatTyping = useCallback(() => {
+    if (!isBusyRef.current) {
+      cancelAmbientAndResetTimer(true);
+    }
+  }, [cancelAmbientAndResetTimer]);
+
+  /** Chatbot submitted -> Pinky folds arms into thoughtful waiting pose until stream/answer starts */
+  const onChatSubmit = useCallback(() => {
+    clearActionTimers();
+    clearAmbientTimers();
+    isBusyRef.current = true;
+    commitClipState('thinking', 'Arms folded', {
+      buttonAction: null,
+      fadeDurationSec: 0.3,
+      forceReissue: true,
+    });
+  }, [clearActionTimers, clearAmbientTimers, commitClipState]);
+
+  /** First token streamed from Gemini -> Pinky transitions smoothly into Talking */
+  const onChatStreamingStart = useCallback(() => {
+    clearActionTimers();
+    clearAmbientTimers();
+    isBusyRef.current = true;
+    if (snapshotRef.current.state !== 'responding' || snapshotRef.current.clip !== 'Talking') {
+      commitClipState('responding', 'Talking', {
+        buttonAction: null,
+        fadeDurationSec: 0.3,
+        forceReissue: true,
+      });
+    }
+  }, [clearActionTimers, clearAmbientTimers, commitClipState]);
+
+  /** Stream finished -> keep Talking briefly, then blend subtle sentiment gesture back to Idle */
+  const onAIResponseArrived = useCallback(
+    (kind: 'approving' | 'confused' | 'proud' | 'responding' = 'approving') => {
+      clearActionTimers();
+      clearAmbientTimers();
+      isBusyRef.current = true;
+
+      if (snapshotRef.current.clip !== 'Talking') {
+        commitClipState('responding', 'Talking', {
+          buttonAction: null,
+          fadeDurationSec: 0.28,
+          forceReissue: true,
+        });
+      }
+
+      const finishTalkingDelayMs = kind === 'responding' ? 1400 : 1150;
+      reactionTimerRef.current = window.setTimeout(() => {
+        reactionTimerRef.current = null;
+        if (kind === 'confused') {
+          commitClipState('confused', 'Shaking head no', {
+            buttonAction: null,
+            fadeDurationSec: 0.3,
+            forceReissue: true,
+          });
+          actionTimerRef.current = window.setTimeout(() => enterIdleAndArmInactivity(), 2600);
+        } else if (kind === 'proud') {
+          commitClipState('proud', 'Laugh 2', {
+            buttonAction: null,
+            fadeDurationSec: 0.3,
+            forceReissue: true,
+          });
+          actionTimerRef.current = window.setTimeout(() => enterIdleAndArmInactivity(), 3200);
+        } else if (kind === 'approving') {
+          commitClipState('approving', 'Nodding yes', {
+            buttonAction: null,
+            fadeDurationSec: 0.3,
+            forceReissue: true,
+          });
+          actionTimerRef.current = window.setTimeout(() => enterIdleAndArmInactivity(), 2400);
+        } else {
+          enterIdleAndArmInactivity();
+        }
+      }, finishTalkingDelayMs);
+    },
+    [clearActionTimers, clearAmbientTimers, commitClipState, enterIdleAndArmInactivity]
   );
 
   const onStartSpeaking = useCallback(() => {
-    transitionTo('responding', { force: true, directVisitor: true });
-  }, [transitionTo]);
+    clearActionTimers();
+    clearAmbientTimers();
+    isBusyRef.current = true;
+    commitClipState('responding', 'Talking', {
+      buttonAction: null,
+      fadeDurationSec: 0.28,
+      forceReissue: true,
+    });
+  }, [clearActionTimers, clearAmbientTimers, commitClipState]);
 
   const onStopSpeaking = useCallback(() => {
-    snapshotRef.current.speechEnergy = 0;
-    if (snapshotRef.current.state === 'responding') {
-      transitionTo('idle', { force: true, lookTarget: null });
+    if (snapshotRef.current.state === 'responding' || snapshotRef.current.state === 'thinking') {
+      enterIdleAndArmInactivity();
     }
-  }, [transitionTo]);
+  }, [enterIdleAndArmInactivity]);
 
-  const setSpeechEnergy = useCallback((energy: number) => {
-    snapshotRef.current.speechEnergy = Math.max(0, Math.min(1, energy));
-  }, []);
+  const onChatReset = useCallback(() => {
+    enterIdleAndArmInactivity();
+  }, [enterIdleAndArmInactivity]);
 
-  const onProjectHover = useCallback(
-    (target?: LookTargetInput) => {
-      transitionTo('curious', { lookTarget: target ?? 'projectPanel' });
-    },
-    [transitionTo]
-  );
-
-  const onProjectClick = useCallback(
-    (target?: LookTargetInput) => {
-      transitionTo('proud', {
-        force: true,
-        lookTarget: target ?? 'projectPanel',
-        durationMs: 1700,
-        returnTo: 'idle',
-      });
-    },
-    [transitionTo]
-  );
-
-  const onLinkClick = useCallback(
-    (target?: LookTargetInput) => {
-      transitionTo('approving', {
-        force: true,
-        lookTarget: target ?? 'projectLinks',
-        durationMs: 1100,
-        returnTo: 'idle',
-      });
-    },
-    [transitionTo]
-  );
-
-  // Easter egg triggers & future narration hook
+  // Direct character clicks (easter eggs) + guided intro compatibility
   const onPinkPantherSingleClick = useCallback(() => {
     introClickHookRef.current?.();
-    if (snapshotRef.current.state === 'surprised' || snapshotRef.current.state === 'greeting') {
+    if (isBusyRef.current && snapshotRef.current.state !== 'idle') {
       return;
     }
-    transitionTo('approving', {
-      force: true,
-      directVisitor: true,
-      durationMs: 1800,
-      returnTo: 'idle',
+    clearActionTimers();
+    clearAmbientTimers();
+    isBusyRef.current = true;
+    commitClipState('approving', 'Nodding yes', {
+      buttonAction: null,
+      fadeDurationSec: 0.28,
+      forceReissue: true,
     });
-  }, [transitionTo]);
+    actionTimerRef.current = window.setTimeout(() => enterIdleAndArmInactivity(), 2200);
+  }, [clearActionTimers, clearAmbientTimers, commitClipState, enterIdleAndArmInactivity]);
 
   const onPinkPantherTripleClick = useCallback(() => {
     introClickHookRef.current?.();
-    transitionTo('surprised', {
-      force: true,
-      directVisitor: true,
-      durationMs: 1650,
-      returnTo: 'idle',
+    clearActionTimers();
+    clearAmbientTimers();
+    isBusyRef.current = true;
+    commitClipState('surprised', 'Hit 2', {
+      buttonAction: null,
+      fadeDurationSec: 0.26,
+      forceReissue: true,
     });
-  }, [transitionTo]);
+    actionTimerRef.current = window.setTimeout(() => enterIdleAndArmInactivity(), 1450);
+  }, [clearActionTimers, clearAmbientTimers, commitClipState, enterIdleAndArmInactivity]);
 
+  const onProjectClick = useCallback(() => {
+    if (isBusyRef.current) return;
+    clearActionTimers();
+    clearAmbientTimers();
+    isBusyRef.current = true;
+    commitClipState('proud', 'Laugh 2', {
+      buttonAction: null,
+      fadeDurationSec: 0.3,
+      forceReissue: true,
+    });
+    actionTimerRef.current = window.setTimeout(() => enterIdleAndArmInactivity(), 2400);
+  }, [clearActionTimers, clearAmbientTimers, commitClipState, enterIdleAndArmInactivity]);
+
+  const onLinkClick = useCallback(() => {
+    if (isBusyRef.current) return;
+    clearActionTimers();
+    clearAmbientTimers();
+    isBusyRef.current = true;
+    commitClipState('approving', 'Nodding yes', {
+      buttonAction: null,
+      fadeDurationSec: 0.28,
+      forceReissue: true,
+    });
+    actionTimerRef.current = window.setTimeout(() => enterIdleAndArmInactivity(), 1800);
+  }, [clearActionTimers, clearAmbientTimers, commitClipState, enterIdleAndArmInactivity]);
+
+  const onHoverSuggestedQuestion = useCallback(() => {
+    if (!isBusyRef.current) {
+      cancelAmbientAndResetTimer(true);
+    }
+  }, [cancelAmbientAndResetTimer]);
+
+  const onHoverLeave = useCallback(() => {
+    // Intentionally preserve clean idle/ambient pacing without jarring hover resets
+  }, []);
+
+  const onProjectHover = useCallback(() => {
+    if (!isBusyRef.current) {
+      cancelAmbientAndResetTimer(true);
+    }
+  }, [cancelAmbientAndResetTimer]);
+
+  const onIntroStart = useCallback(() => {
+    clearActionTimers();
+    clearAmbientTimers();
+    isBusyRef.current = true;
+    commitClipState('introducing', 'Talking', {
+      buttonAction: null,
+      fadeDurationSec: 0.32,
+      forceReissue: true,
+    });
+  }, [clearActionTimers, clearAmbientTimers, commitClipState]);
+
+  const onIntroChapterChange = useCallback(
+    (chapterId: string) => {
+      clearActionTimers();
+      clearAmbientTimers();
+      isBusyRef.current = true;
+      commitClipState(
+        'introducing',
+        chapterId === 'projects' ? 'Standing' : 'Talking',
+        { buttonAction: null, fadeDurationSec: 0.32 }
+      );
+    },
+    [clearActionTimers, clearAmbientTimers, commitClipState]
+  );
+
+  const onIntroEnd = useCallback(() => {
+    clearActionTimers();
+    clearAmbientTimers();
+    isBusyRef.current = true;
+    commitClipState('approving', 'Bow', {
+      buttonAction: null,
+      fadeDurationSec: 0.32,
+      forceReissue: true,
+    });
+    actionTimerRef.current = window.setTimeout(() => enterIdleAndArmInactivity(), 3200);
+  }, [clearActionTimers, clearAmbientTimers, commitClipState, enterIdleAndArmInactivity]);
+
+  const registerLookTarget = useCallback(() => {}, []);
+  const setSpeechEnergy = useCallback(() => {}, []);
   const setIntroClickHook = useCallback((handler: (() => void) | null) => {
     introClickHookRef.current = handler;
   }, []);
 
-  const onCursorActivity = useCallback(() => {
-    if (snapshotRef.current.state === 'idle') {
-      transitionTo('cursorTracking', { lookTarget: null });
-    }
-  }, [transitionTo]);
-
-  const triggerFootballJuggle = useCallback(() => {
-    if (snapshotRef.current.state === 'footballCelebration') {
-      return;
-    }
-    if (juggleTimerRef.current !== null) {
-      window.clearTimeout(juggleTimerRef.current);
-      juggleTimerRef.current = null;
-    }
-    setIsJuggling(true);
-    transitionTo('footballCelebration', {
-      force: true,
-      directVisitor: true,
-      durationMs: 5000,
-      returnTo: 'idle',
-    });
-    juggleTimerRef.current = window.setTimeout(() => {
-      juggleTimerRef.current = null;
-      setIsJuggling(false);
-    }, 5050);
-  }, [transitionTo]);
-
-  const onIntroStart = useCallback(() => {
-    transitionTo('greeting', {
-      force: true,
-      directVisitor: true,
-      durationMs: 1400,
-      returnTo: 'introducing',
-    });
-  }, [transitionTo]);
-
-  const onIntroChapterChange = useCallback(
-    (chapterId: string) => {
-      if (chapterId === 'projects') {
-        transitionTo('proud', {
-          force: true,
-          lookTarget: 'projectPanel',
-        });
-      } else if (chapterId === 'links' || chapterId === 'connect') {
-        transitionTo('introducing', {
-          force: true,
-          lookTarget: 'projectLinks',
-        });
-      } else {
-        transitionTo('introducing', {
-          force: true,
-          lookTarget: 'projectPanel',
-        });
-      }
-    },
-    [transitionTo]
-  );
-
-  const onIntroEnd = useCallback(() => {
-    transitionTo('approving', {
-      force: true,
-      directVisitor: true,
-      durationMs: 1400,
-      returnTo: 'idle',
-    });
-  }, [transitionTo]);
-
   return {
     state,
-    isJuggling,
+    activeAction,
     snapshotRef,
-    transitionTo,
+    onClipFinished,
+    triggerActionButton,
     registerLookTarget,
-    setCharacterLookTarget,
-    onSectionEnter,
-    onCursorActivity,
     onHoverSuggestedQuestion,
     onHoverLeave,
     onChatInputFocus,
     onChatInputBlur,
     onChatTyping,
     onChatSubmit,
+    onChatStreamingStart,
     onAIResponseArrived,
+    onChatReset,
     onStartSpeaking,
     onStopSpeaking,
     setSpeechEnergy,
@@ -493,7 +562,6 @@ export function useCharacterInteractionController() {
     onLinkClick,
     onPinkPantherSingleClick,
     onPinkPantherTripleClick,
-    triggerFootballJuggle,
     onIntroStart,
     onIntroChapterChange,
     onIntroEnd,

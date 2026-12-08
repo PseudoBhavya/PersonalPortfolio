@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { ArrowLeft, ExternalLink, Volume2, VolumeX, X } from 'lucide-react';
-import type { ConstellationPhase } from '@/components/desk3d/constellationController';
+import type { ConstellationPhase } from '@/components/desk/constellationController';
 import { getConstellationCatalog, type PlacedStar, type StarType } from '@/data/constellations';
 
 export interface ConstellationHudProps {
