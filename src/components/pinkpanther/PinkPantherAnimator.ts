@@ -317,12 +317,15 @@ export class PinkPantherAnimationEngine {
     if (!hips) return;
     hips.position.x = this.rig.restHipsPos.x;
     hips.position.z = this.rig.restHipsPos.z;
-    // Prevent ambient crouching clips (e.g., Look around) from sinking torso out of chest-up frame,
-    // while allowing Death 3 to drop vertically out of frame naturally.
+    // Clamp vertical Hips motion around rest so every clip stays strictly framed chest-up:
+    // legs never enter the bottom edge and ears never clip the top edge.
     if (this.activeKey !== 'Death 3') {
-      const minHipsY = this.rig.restHipsPos.y - 0.03;
+      const minHipsY = this.rig.restHipsPos.y - 0.02;
+      const maxHipsY = this.rig.restHipsPos.y + 0.03;
       if (hips.position.y < minHipsY) {
         hips.position.y = minHipsY;
+      } else if (hips.position.y > maxHipsY) {
+        hips.position.y = maxHipsY;
       }
     }
   }

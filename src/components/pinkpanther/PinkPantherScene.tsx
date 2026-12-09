@@ -2,7 +2,19 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { Music, Skull } from 'lucide-react';
+import {
+  Check,
+  CircleDot,
+  Eye,
+  Laugh,
+  MessageCircle,
+  Music,
+  ScanEye,
+  Shield,
+  User,
+  X,
+  Zap,
+} from 'lucide-react';
 import type {
   CharacterControllerSnapshot,
   PinkyActionButtonId,
@@ -22,72 +34,29 @@ interface PinkPantherSceneProps {
   onTripleClick?: () => void;
 }
 
-const ACTION_BUTTONS: ReadonlyArray<{
+const CHEST_UP_ACTION_BUTTONS: ReadonlyArray<{
   id: PinkyActionButtonId;
   label: string;
   ariaLabel: string;
   testId: string;
+  Icon: React.ComponentType<{ size?: number; strokeWidth?: number; className?: string }>;
 }> = [
-    {
-      id: 'dance',
-      label: 'Dance',
-      ariaLabel: 'Play Dance animation',
-      testId: 'pinky-action-dance',
-    },
-    {
-      id: 'death',
-      label: 'Death',
-      ariaLabel: 'Play Death 3 animation',
-      testId: 'pinky-action-death',
-    },
-    {
-      id: 'bow',
-      label: 'Bow',
-      ariaLabel: 'Play Bow animation',
-      testId: 'pinky-action-bow',
-    },
-  ];
-
-function BowIcon({ active }: { active: boolean }) {
-  return (
-    <svg
-      width="20"
-      height="20"
-      viewBox="0 0 24 24"
-      fill="none"
-      aria-hidden="true"
-      className={active ? 'scale-105' : 'transition-transform duration-150 group-hover:scale-105'}
-    >
-      {/* Person taking a graceful stage bow */}
-      <circle cx="15.5" cy="6.5" r="2.25" stroke="currentColor" strokeWidth="1.75" />
-      <path
-        d="M8.5 19.5L9.2 13.8C9.35 12.6 10.25 11.6 11.45 11.35L15.6 10.5C16.7 10.25 17.8 11.05 17.85 12.15L18.1 15.2"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M12.2 19.5L11.6 14.4"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-      />
-      <path
-        d="M5.5 20.5H19.5"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        strokeLinecap="round"
-        strokeOpacity="0.55"
-      />
-    </svg>
-  );
-}
+  { id: 'idle', label: 'Idle', ariaLabel: 'Play Idle animation', testId: 'pinky-action-idle', Icon: CircleDot },
+  { id: 'dance', label: 'Dance', ariaLabel: 'Play Dance animation', testId: 'pinky-action-dance', Icon: Music },
+  { id: 'folded', label: 'Folded', ariaLabel: 'Play Arms folded animation', testId: 'pinky-action-folded', Icon: Shield },
+  { id: 'talk', label: 'Talk', ariaLabel: 'Play Talking animation', testId: 'pinky-action-talk', Icon: MessageCircle },
+  { id: 'nod', label: 'Nod', ariaLabel: 'Play Nodding yes animation', testId: 'pinky-action-nod', Icon: Check },
+  { id: 'shake', label: 'Shake', ariaLabel: 'Play Shaking head no animation', testId: 'pinky-action-shake', Icon: X },
+  { id: 'hit', label: 'Hit', ariaLabel: 'Play Hit 2 reaction animation', testId: 'pinky-action-hit', Icon: Zap },
+  { id: 'look', label: 'Look', ariaLabel: 'Play Look around animation', testId: 'pinky-action-look', Icon: Eye },
+  { id: 'stand', label: 'Stand', ariaLabel: 'Play Standing animation', testId: 'pinky-action-stand', Icon: User },
+  { id: 'laugh', label: 'Laugh', ariaLabel: 'Play Laugh 2 animation', testId: 'pinky-action-laugh', Icon: Laugh },
+  { id: 'peek', label: 'Peek', ariaLabel: 'Play Peek animation', testId: 'pinky-action-peek', Icon: ScanEye },
+];
 
 /**
- * Transparent Three.js WebGL stage rendering Pink Panther using THREE.AnimationMixer
- * across all 13 baked skeletal clips plus the 3 right-side circular action controls
- * (Dance, Death, Bow).
+ * Transparent Three.js WebGL stage rendering Pink Panther strictly chest-up with smooth
+ * THREE.AnimationMixer blending and right-side circular animation buttons (excluding ground drops).
  */
 export const PinkPantherScene: React.FC<PinkPantherSceneProps> = ({
   snapshotRef,
@@ -130,31 +99,19 @@ export const PinkPantherScene: React.FC<PinkPantherSceneProps> = ({
     const scene = new THREE.Scene();
 
     const camera = new THREE.PerspectiveCamera(28, width / Math.max(height, 1), 0.1, 25);
-    const camState = {
-      isDesktop: width >= 1024,
-      basePos: new THREE.Vector3(-0.32, 1.66, 2.06),
-      baseLook: new THREE.Vector3(-0.32, 1.63, 0.02),
-      curPos: new THREE.Vector3(-0.32, 1.66, 2.06),
-      curLook: new THREE.Vector3(-0.32, 1.63, 0.02),
-    };
     const updateResponsiveCamera = (w: number, h: number) => {
       camera.aspect = w / Math.max(h, 1);
-      camState.isDesktop = w >= 1024;
-      if (camState.isDesktop) {
-        // Desktop: chest-up studio portrait with generous headroom above ears and zero legs visible
+      if (w >= 1024) {
+        // Desktop: chest-up studio portrait with headroom above ears and legs completely below frame
         camera.fov = 28;
-        camState.basePos.set(-0.32, 1.66, 2.06);
-        camState.baseLook.set(-0.32, 1.63, 0.02);
+        camera.position.set(-0.32, 1.66, 2.08);
+        camera.lookAt(-0.32, 1.63, 0.02);
       } else {
         // Mobile/tablet: chest-up framing positioned cleanly in upper viewport with full ear headroom
         camera.fov = 31;
-        camState.basePos.set(0.0, 1.50, 2.68);
-        camState.baseLook.set(0.0, 1.38, 0.02);
+        camera.position.set(0.0, 1.50, 2.68);
+        camera.lookAt(0.0, 1.38, 0.02);
       }
-      camState.curPos.copy(camState.basePos);
-      camState.curLook.copy(camState.baseLook);
-      camera.position.copy(camState.curPos);
-      camera.lookAt(camState.curLook);
       camera.updateProjectionMatrix();
     };
     updateResponsiveCamera(width, height);
@@ -180,7 +137,6 @@ export const PinkPantherScene: React.FC<PinkPantherSceneProps> = ({
     domEl.className = 'block w-full h-full pointer-events-none select-none';
     host.appendChild(domEl);
 
-    // Ambient & studio key/rim lighting matched to the dark-blue gradient backdrop
     const ambient = new THREE.AmbientLight(0xc2daff, 0.78);
     scene.add(ambient);
 
@@ -240,7 +196,6 @@ export const PinkPantherScene: React.FC<PinkPantherSceneProps> = ({
         }
       });
 
-    // Raycaster for direct 3D clicks on Pink Panther (single-click nod / triple-click reaction)
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2();
     const recentClickTimes: number[] = [];
@@ -325,12 +280,8 @@ export const PinkPantherScene: React.FC<PinkPantherSceneProps> = ({
     let rafId = 0;
     let lastTime = performance.now();
 
-    const tmpTargetPos = new THREE.Vector3();
-    const tmpTargetLook = new THREE.Vector3();
-
     const animate = (now: number) => {
       rafId = requestAnimationFrame(animate);
-      // Strict delta clamp so tab switches or frame drops never jump skeletal poses
       const dt = Math.min((now - lastTime) / 1000, 0.05);
       lastTime = now;
 
@@ -338,22 +289,8 @@ export const PinkPantherScene: React.FC<PinkPantherSceneProps> = ({
         return;
       }
 
-      const snap = snapshotRef.current;
-      syncSnapshotClip(snap);
+      syncSnapshotClip(snapshotRef.current);
       engine.update(dt, reducedMotion);
-
-      // Gentle chest-safe camera pitch offset during Bow so bowing torso/head stay framed without revealing legs
-      const activeClip = engine.getActiveKey();
-      const yDip = activeClip === 'Bow' ? -0.25 : activeClip === 'Death 3' ? -0.14 : 0;
-      const zPull = activeClip === 'Bow' ? 0.16 : 0;
-      tmpTargetPos.set(camState.basePos.x, camState.basePos.y + yDip, camState.basePos.z + zPull);
-      tmpTargetLook.set(camState.baseLook.x, camState.baseLook.y + yDip, camState.baseLook.z);
-      const dampAlpha = 1 - Math.exp(-6.5 * dt);
-      camState.curPos.lerp(tmpTargetPos, dampAlpha);
-      camState.curLook.lerp(tmpTargetLook, dampAlpha);
-      camera.position.copy(camState.curPos);
-      camera.lookAt(camState.curLook);
-
       renderer.render(scene, camera);
     };
     rafId = requestAnimationFrame(animate);
@@ -397,48 +334,44 @@ export const PinkPantherScene: React.FC<PinkPantherSceneProps> = ({
 
       {loaded && (
         <div
-          aria-label="Pink Panther action controls"
-          className="pointer-events-auto fixed right-4 sm:right-8 top-6 sm:top-1/2 sm:-translate-y-1/2 z-30 flex flex-col items-center gap-3.5"
+          aria-label="Pink Panther chest-up animation controls"
+          className="pointer-events-auto fixed right-3 sm:right-6 top-6 sm:top-1/2 sm:-translate-y-1/2 z-30 grid grid-cols-2 gap-x-2.5 gap-y-2.5 max-h-[calc(100vh-140px)] overflow-y-auto pr-1"
         >
-          {ACTION_BUTTONS.map((btn) => {
-            const isActive = activeAction === btn.id;
+          {CHEST_UP_ACTION_BUTTONS.map(({ id, label, ariaLabel, testId, Icon }) => {
+            const isActive = activeAction === id;
             return (
-              <div key={btn.id} className="flex flex-col items-center gap-1">
+              <div key={id} className="flex flex-col items-center gap-1">
                 <button
                   type="button"
-                  data-testid={btn.testId}
-                  aria-label={btn.ariaLabel}
+                  data-testid={testId}
+                  aria-label={ariaLabel}
                   aria-pressed={isActive}
-                  title={btn.label}
-                  onClick={() => onTriggerAction(btn.id)}
-                  className={`group flex h-12 w-12 items-center justify-center rounded-full border transition-colors transition-transform duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 ${isActive
-                    ? 'border-sky-400 bg-[#122645] text-white shadow-[0_0_18px_rgba(56,189,248,0.42)] scale-105'
-                    : 'border-zinc-700 bg-[#111520] text-zinc-200 hover:border-sky-400 hover:bg-[#162036] hover:text-white active:scale-95'
-                    }`}
+                  title={label}
+                  onClick={() => onTriggerAction(id)}
+                  className={`group flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-full border transition-colors transition-transform duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 ${
+                    isActive
+                      ? 'border-sky-400 bg-[#122645] text-white shadow-[0_0_16px_rgba(56,189,248,0.42)] scale-105'
+                      : 'border-zinc-700 bg-[#111520] text-zinc-200 hover:border-sky-400 hover:bg-[#162036] hover:text-white active:scale-95'
+                  }`}
                 >
-                  {btn.id === 'dance' && (
-                    <Music
-                      size={19}
-                      strokeWidth={1.85}
-                      className={isActive ? 'animate-pulse' : 'transition-transform duration-150 group-hover:scale-105'}
-                    />
-                  )}
-                  {btn.id === 'death' && (
-                    <Skull
-                      size={19}
-                      strokeWidth={1.85}
-                      className="transition-transform duration-150 group-hover:scale-105"
-                    />
-                  )}
-                  {btn.id === 'bow' && <BowIcon active={isActive} />}
+                  <Icon
+                    size={17}
+                    strokeWidth={1.85}
+                    className={
+                      isActive && id === 'dance'
+                        ? 'animate-pulse'
+                        : 'transition-transform duration-150 group-hover:scale-105'
+                    }
+                  />
                 </button>
                 <span
-                  className={`px-1.5 py-0.5 rounded text-[10px] font-mono tracking-wide border transition-colors ${isActive
-                    ? 'bg-[#122645] border-sky-400/70 text-sky-200'
-                    : 'bg-[#0e111a] border-zinc-800 text-zinc-300'
-                    }`}
+                  className={`px-1.5 py-0.5 rounded text-[9px] font-mono tracking-wide border transition-colors ${
+                    isActive
+                      ? 'bg-[#122645] border-sky-400/70 text-sky-200'
+                      : 'bg-[#0e111a] border-zinc-800 text-zinc-300'
+                  }`}
                 >
-                  {btn.label}
+                  {label}
                 </span>
               </div>
             );

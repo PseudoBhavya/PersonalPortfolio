@@ -13,12 +13,21 @@ export type CharacterInteractionState =
   | 'proud'
   | 'surprised'
   | 'introducing'
-  | 'dance'
-  | 'death'
-  | 'bow'
+  | 'manualAction'
   | 'ambient';
 
-export type PinkyActionButtonId = 'dance' | 'death' | 'bow';
+export type PinkyActionButtonId =
+  | 'idle'
+  | 'dance'
+  | 'folded'
+  | 'talk'
+  | 'nod'
+  | 'shake'
+  | 'hit'
+  | 'look'
+  | 'stand'
+  | 'laugh'
+  | 'peek';
 
 export type NamedLookTarget =
   | 'chatInput'
@@ -40,13 +49,30 @@ export interface CharacterControllerSnapshot {
   clip: PinkyAnimationKey;
   /** Monotonic command counter so PinkPantherScene detects exact transition & replay requests */
   clipCommandSeq: number;
-  /** Optional fade override in seconds (clamped [0.25, 0.4] inside animator) */
+  /** Optional fade override in seconds (clamped [0.25, 0.45] inside animator) */
   fadeDurationSec: number;
   /** Active manual right-side button when triggered */
   activeButtonAction: PinkyActionButtonId | null;
 }
 
-/** Ambient autonomous cycle during 9s+ chatbot/user inactivity */
+export const BUTTON_CLIP_CONFIG: Record<
+  PinkyActionButtonId,
+  { clip: PinkyAnimationKey; holdMs: number | null; oneShot: boolean }
+> = {
+  idle: { clip: 'Idle', holdMs: null, oneShot: false },
+  dance: { clip: 'Dance', holdMs: 4650, oneShot: false },
+  folded: { clip: 'Arms folded', holdMs: 4600, oneShot: false },
+  talk: { clip: 'Talking', holdMs: 4600, oneShot: false },
+  nod: { clip: 'Nodding yes', holdMs: 3900, oneShot: true },
+  shake: { clip: 'Shaking head no', holdMs: 3900, oneShot: true },
+  hit: { clip: 'Hit 2', holdMs: 1450, oneShot: true },
+  look: { clip: 'Look around', holdMs: 5400, oneShot: true },
+  stand: { clip: 'Standing', holdMs: 5200, oneShot: false },
+  laugh: { clip: 'Laugh 2', holdMs: 4500, oneShot: true },
+  peek: { clip: 'Peek', holdMs: 4000, oneShot: true },
+};
+
+/** Ambient autonomous cycle during 9s+ chatbot/user inactivity (strictly chest-up clips) */
 const AMBIENT_BEHAVIOR_SEQUENCE: Array<{
   clip: PinkyAnimationKey;
   holdMs: number;
@@ -62,9 +88,9 @@ const AMBIENT_BEHAVIOR_SEQUENCE: Array<{
 const INACTIVITY_START_MS = 9000;
 
 /**
- * Coordinates Pink Panther's 13 skeletal clips across chatbot states (Idle, Arms folded,
- * Talking, contextual Nodding/Shaking/Laugh), the 3 right-side action buttons
- * (Dance, Death 3, Bow), and autonomous inactivity ambient behaviors.
+ * Coordinates Pink Panther's chest-up skeletal clips across chatbot states (Idle, Arms folded,
+ * Talking, contextual Nodding/Shaking/Laugh), the right-side chest-up animation controls,
+ * and autonomous inactivity ambient behaviors.
  */
 export function useCharacterInteractionController() {
   const [state, setState] = useState<CharacterInteractionState>('idle');
@@ -226,86 +252,50 @@ export function useCharacterInteractionController() {
 
   /**
    * Called by PinkPantherScene when a LoopOnce clip hits its natural end frame.
-   * For Death 3 we preserve a brief comedic hold before recovering smoothly to Idle.
    */
   const onClipFinished = useCallback(
     (finishedClip: PinkyAnimationKey) => {
       const snap = snapshotRef.current;
       if (snap.clip !== finishedClip) return;
 
-      if (finishedClip === 'Death 3' && snap.state === 'death') {
-        clearActionTimers();
-        actionTimerRef.current = window.setTimeout(() => {
-          enterIdleAndArmInactivity();
-        }, 1250);
-        return;
-      }
-
-      if (finishedClip === 'Bow' && snap.state === 'bow') {
-        enterIdleAndArmInactivity();
-        return;
-      }
-
       if (
-        (finishedClip === 'Nodding yes' ||
-          finishedClip === 'Shaking head no' ||
-          finishedClip === 'Hit 2' ||
-          finishedClip === 'Laugh 2') &&
-        (snap.state === 'approving' ||
-          snap.state === 'confused' ||
-          snap.state === 'proud' ||
-          snap.state === 'surprised' ||
-          snap.state === 'greeting')
+        snap.state === 'manualAction' ||
+        snap.state === 'approving' ||
+        snap.state === 'confused' ||
+        snap.state === 'proud' ||
+        snap.state === 'surprised' ||
+        snap.state === 'greeting'
       ) {
         enterIdleAndArmInactivity();
       }
     },
-    [clearActionTimers, enterIdleAndArmInactivity]
+    [enterIdleAndArmInactivity]
   );
 
-  /** Triggers one of the 3 right-side circular buttons (Dance, Death 3, Bow) */
+  /** Triggers any chest-up animation button from the right-side control dock */
   const triggerActionButton = useCallback(
     (action: PinkyActionButtonId) => {
       clearActionTimers();
       clearAmbientTimers();
+
+      if (action === 'idle') {
+        enterIdleAndArmInactivity();
+        return;
+      }
+
+      const spec = BUTTON_CLIP_CONFIG[action];
       isBusyRef.current = true;
-
-      if (action === 'dance') {
-        commitClipState('dance', 'Dance', {
-          buttonAction: 'dance',
-          fadeDurationSec: 0.3,
-          forceReissue: true,
-        });
-        // Dance is LoopRepeat (1.54s/loop): groove for ~4.6s (3 loops), then fade cleanly to Idle
-        actionTimerRef.current = window.setTimeout(() => {
-          enterIdleAndArmInactivity();
-        }, 4650);
-        return;
-      }
-
-      if (action === 'death') {
-        commitClipState('death', 'Death 3', {
-          buttonAction: 'death',
-          fadeDurationSec: 0.28,
-          forceReissue: true,
-        });
-        // Safety fallback if RAF was paused; primary recovery fires via onClipFinished + 1.25s hold
-        actionTimerRef.current = window.setTimeout(() => {
-          enterIdleAndArmInactivity();
-        }, 3200);
-        return;
-      }
-
-      // action === 'bow'
-      commitClipState('bow', 'Bow', {
-        buttonAction: 'bow',
+      commitClipState('manualAction', spec.clip, {
+        buttonAction: action,
         fadeDurationSec: 0.32,
         forceReissue: true,
       });
-      // Safety fallback around 6.41s clip duration; primary return fires on clip 'finished'
-      actionTimerRef.current = window.setTimeout(() => {
-        enterIdleAndArmInactivity();
-      }, 6750);
+
+      if (spec.holdMs !== null) {
+        actionTimerRef.current = window.setTimeout(() => {
+          enterIdleAndArmInactivity();
+        }, spec.holdMs);
+      }
     },
     [clearActionTimers, clearAmbientTimers, commitClipState, enterIdleAndArmInactivity]
   );
@@ -423,7 +413,7 @@ export function useCharacterInteractionController() {
     enterIdleAndArmInactivity();
   }, [enterIdleAndArmInactivity]);
 
-  // Direct character clicks (easter eggs) + guided intro compatibility
+  // Direct character clicks + guided intro compatibility
   const onPinkPantherSingleClick = useCallback(() => {
     introClickHookRef.current?.();
     if (isBusyRef.current && snapshotRef.current.state !== 'idle') {
@@ -485,9 +475,7 @@ export function useCharacterInteractionController() {
     }
   }, [cancelAmbientAndResetTimer]);
 
-  const onHoverLeave = useCallback(() => {
-    // Intentionally preserve clean idle/ambient pacing without jarring hover resets
-  }, []);
+  const onHoverLeave = useCallback(() => {}, []);
 
   const onProjectHover = useCallback(() => {
     if (!isBusyRef.current) {
@@ -524,12 +512,12 @@ export function useCharacterInteractionController() {
     clearActionTimers();
     clearAmbientTimers();
     isBusyRef.current = true;
-    commitClipState('approving', 'Bow', {
+    commitClipState('approving', 'Nodding yes', {
       buttonAction: null,
       fadeDurationSec: 0.32,
       forceReissue: true,
     });
-    actionTimerRef.current = window.setTimeout(() => enterIdleAndArmInactivity(), 3200);
+    actionTimerRef.current = window.setTimeout(() => enterIdleAndArmInactivity(), 2200);
   }, [clearActionTimers, clearAmbientTimers, commitClipState, enterIdleAndArmInactivity]);
 
   const registerLookTarget = useCallback(() => {}, []);

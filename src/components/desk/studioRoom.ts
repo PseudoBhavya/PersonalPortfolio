@@ -797,14 +797,14 @@ export function buildStudioRoomProps(tex: StudioRoomTextures): StudioRoomPropsHa
   shadeMesh.castShadow = false;
 
   // Warm bulb core spill illuminating nearby slat wall, credenza & upper right corner
-  const warmLamp = new THREE.PointLight(0xffcf8b, 1.9, 2.8, 2.0);
+  const warmLamp = new THREE.PointLight(0xffcf8b, 3.6, 3.4, 2.0);
   warmLamp.position.set(lampX, 1.43, lampZ);
   root.add(warmLamp);
 
-  // Primary Key Light: Warm tungsten SpotLight right beneath lampshade pooled across desk
-  const lampSpot = new THREE.SpotLight(0xffcf8b, 11.5, 5.2, Math.PI * 0.32, 0.80, 2.0);
+  // Primary Key Light: Bright warm tungsten SpotLight right beneath lampshade pooled across desk
+  const lampSpot = new THREE.SpotLight(0xffcf8b, 16.0, 5.4, Math.PI * 0.31, 0.78, 2.0);
   lampSpot.position.set(lampX - 0.05, 1.37, lampZ + 0.05);
-  lampSpot.target.position.set(0.10, 0.76, 0.08);
+  lampSpot.target.position.set(0.14, 0.76, 0.08);
   lampSpot.castShadow = true;
   lampSpot.shadow.mapSize.set(2048, 2048);
   lampSpot.shadow.camera.near = 0.25;
@@ -1378,9 +1378,9 @@ export function buildStudioRoomProps(tex: StudioRoomTextures): StudioRoomPropsHa
 
     // Primary warm tungsten tripod lamp + subtle cool TV wall-wash rim glow
     const clampedRamp = Math.max(0, Math.min(1, lampRamp));
-    shadeMat.emissiveIntensity = 0.50 + clampedRamp * 0.35;
-    warmLamp.intensity = 0.8 + clampedRamp * 1.25;
-    lampSpot.intensity = 5.2 + clampedRamp * 6.8;
+    shadeMat.emissiveIntensity = 0.72 + clampedRamp * 0.62;
+    warmLamp.intensity = 1.4 + clampedRamp * 2.4;
+    lampSpot.intensity = 6.5 + clampedRamp * 9.5;
     tvBiasLight.intensity = 0.22 + clampedRamp * 0.32 + Math.max(0, entranceActivity) * 0.12;
   };
 

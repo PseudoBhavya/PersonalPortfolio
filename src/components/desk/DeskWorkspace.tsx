@@ -334,21 +334,21 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
     domEl.addEventListener('wheel', cancelEntranceOnUserInput, { capture: true, passive: true });
 
     // 1. Dimmed global room ambient & sky-to-floor bounce (deep slate/navy shadow base)
-    const ambientLight = new THREE.AmbientLight(0x1a2234, 0.11);
+    const ambientLight = new THREE.AmbientLight(0x1a2234, 0.08);
     scene.add(ambientLight);
 
-    const hemiLight = new THREE.HemisphereLight(0x22304a, 0x0a0d16, 0.12);
+    const hemiLight = new THREE.HemisphereLight(0x1e2b45, 0x080b12, 0.08);
     hemiLight.position.set(0, 4, 0);
     scene.add(hemiLight);
 
     // Heavily dimmed soft overhead fill so the tripod floor lamp dominates as primary key
-    const keyLight = new THREE.DirectionalLight(0xaec2e6, 0.12);
+    const keyLight = new THREE.DirectionalLight(0xaec2e6, 0.06);
     keyLight.position.set(1.4, 3.2, 2.2);
     keyLight.castShadow = false;
     scene.add(keyLight);
 
     // Subtle cool left fill keeping silhouette edges legible without brightening walls
-    const fillLight = new THREE.DirectionalLight(0x526b96, 0.06);
+    const fillLight = new THREE.DirectionalLight(0x526b96, 0.04);
     fillLight.position.set(-2.2, 2.0, 1.6);
     scene.add(fillLight);
 
@@ -570,7 +570,16 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
               mesh.receiveShadow = true;
               if (mesh.material) {
                 const ms = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-                ms.forEach(enhanceTextureQuality);
+                ms.forEach((mat) => {
+                  enhanceTextureQuality(mat);
+                  const std = mat as THREE.MeshStandardMaterial;
+                  if (std.isMeshStandardMaterial && !std.userData.__darkened) {
+                    std.userData.__darkened = true;
+                    std.color.multiplyScalar(0.64);
+                    std.roughness = Math.min(1, (std.roughness ?? 0.5) + 0.06);
+                    std.needsUpdate = true;
+                  }
+                });
               }
             }
           });
@@ -1473,7 +1482,7 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
       const kickPulse =
         musicLevel > 0.01
           ? Math.pow(Math.max(0, Math.sin(elapsedSec * 12.8)), 3) +
-            0.38 * Math.pow(Math.max(0, Math.cos(elapsedSec * 25.6)), 2)
+          0.38 * Math.pow(Math.max(0, Math.cos(elapsedSec * 25.6)), 2)
           : 0;
       let labelPosSet = false;
 
@@ -1867,12 +1876,12 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
                     isHovered || prefersReducedMotion
                       ? { duration: 0.16, ease: [0.23, 1, 0.32, 1] }
                       : {
-                          duration: 0.72,
-                          ease: [0.23, 1, 0.32, 1],
-                          repeat: Infinity,
-                          repeatDelay: 3.35,
-                          delay: 1.5 + Math.pow(idx / Math.max(interactiveSpecs.length - 1, 1), 0.85) * 0.9,
-                        }
+                        duration: 0.72,
+                        ease: [0.23, 1, 0.32, 1],
+                        repeat: Infinity,
+                        repeatDelay: 3.35,
+                        delay: 1.5 + Math.pow(idx / Math.max(interactiveSpecs.length - 1, 1), 0.85) * 0.9,
+                      }
                   }
                   className={`block w-2 h-2 rotate-45 border border-zinc-900/75 bg-white/85 transition-opacity duration-150 ${isHovered ? 'opacity-0' : 'opacity-100'}`}
                 />
