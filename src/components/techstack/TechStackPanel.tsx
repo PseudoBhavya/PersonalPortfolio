@@ -6,16 +6,26 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as CANNON from 'cannon-es';
 import { motion, AnimatePresence } from 'framer-motion';
 import { MoveHorizontal } from 'lucide-react';
+import {
+  buildCrystalCoreLogoTexture,
+  pickCategoryCrystalLogo,
+} from './crystalTechLogos';
 
 interface TechStackPanelProps {
   onClose?: () => void;
+}
+
+interface SkillItem {
+  label: string;
+  color: string;
 }
 
 interface CategorySpec {
   id: string;
   name: string;
   number: string;
-  skills: string[];
+  accent: string;
+  skills: SkillItem[];
 }
 
 const CATEGORIES: CategorySpec[] = [
@@ -23,66 +33,133 @@ const CATEGORIES: CategorySpec[] = [
     id: 'frontend',
     name: 'Frontend',
     number: '01',
+    accent: '#38bdf8',
     skills: [
-      'React.js 19',
-      'Next.js (App Router)',
-      'TypeScript',
-      'Tailwind CSS',
-      'Framer Motion',
-      'Context API',
-      'Responsive UI',
+      { label: 'React.js 19', color: '#61dafb' },
+      { label: 'Next.js (App Router)', color: '#94a3b8' },
+      { label: 'TypeScript', color: '#60a5fa' },
+      { label: 'JavaScript (ES6+)', color: '#facc15' },
+      { label: 'Tailwind CSS', color: '#22d3ee' },
+      { label: 'HTML5 & CSS3', color: '#fb923c' },
+      { label: 'Framer Motion', color: '#e879f9' },
+      { label: 'Three.js (WebGL)', color: '#34d399' },
+      { label: 'Context API', color: '#93c5fd' },
+      { label: 'Responsive Design', color: '#38bdf8' },
     ],
   },
   {
     id: 'backend',
     name: 'Backend',
     number: '02',
+    accent: '#4ade80',
     skills: [
-      'Node.js',
-      'Express.js',
-      'Spring Boot',
-      'Flask',
-      'REST APIs',
-      'Auth and RBAC',
+      { label: 'Node.js', color: '#4ade80' },
+      { label: 'Express.js', color: '#a3e635' },
+      { label: 'Spring Boot', color: '#34d399' },
+      { label: 'Flask', color: '#67e8f9' },
+      { label: 'FastAPI', color: '#2dd4bf' },
+      { label: 'REST APIs', color: '#38bdf8' },
+      { label: 'JWT & Google OAuth', color: '#fbbf24' },
+      { label: 'Auth & RBAC', color: '#c4b5fd' },
     ],
   },
   {
     id: 'database',
     name: 'Database',
     number: '03',
+    accent: '#fbbf24',
     skills: [
-      'MySQL',
-      'PostgreSQL',
-      'SQL Tuning',
-      'JSON Datastores',
-      'Data Modeling',
+      { label: 'PostgreSQL (Neon)', color: '#60a5fa' },
+      { label: 'MySQL', color: '#38bdf8' },
+      { label: 'SQL Tuning', color: '#f59e0b' },
+      { label: 'JSON Datastores', color: '#fde047' },
+      { label: 'File I/O (CSV / XML / Pickle)', color: '#fb923c' },
+      { label: 'Relational Data Modeling', color: '#34d399' },
     ],
   },
   {
     id: 'ai-ml',
     name: 'AI & ML',
     number: '04',
+    accent: '#c084fc',
     skills: [
-      'Gemini API',
-      'Prompt Design',
-      'Agent Systems',
-      'UiPath Studio',
-      'Computer Vision',
+      { label: 'Gemini API', color: '#a78bfa' },
+      { label: 'Prompt Engineering', color: '#c084fc' },
+      { label: 'Multi-Agent Workflows', color: '#f472b6' },
+      { label: 'UiPath Studio (RPA)', color: '#fb923c' },
+      { label: 'Computer Vision & OpenCV', color: '#22d3ee' },
+      { label: 'Image Proc. & PCA Denoising', color: '#38bdf8' },
+      { label: 'Streamlit & Pandas', color: '#fb7185' },
+      { label: 'Kociemba Solver', color: '#34d399' },
     ],
   },
   {
     id: 'devops-cloud',
     name: 'Tools & Cloud',
     number: '05',
+    accent: '#fb923c',
     skills: [
-      'Git and GitHub',
-      'Vercel',
-      'Postman',
-      'Android Studio',
-      'Agile Delivery',
+      { label: 'AWS Cloud Foundations', color: '#fb923c' },
+      { label: 'Vercel', color: '#e2e8f0' },
+      { label: 'Docker', color: '#38bdf8' },
+      { label: 'Git & GitHub', color: '#f87171' },
+      { label: 'Postman', color: '#fdba74' },
+      { label: 'Android Studio', color: '#4ade80' },
+      { label: 'Flutter & PyQt6', color: '#22d3ee' },
+      { label: 'Unit Testing & Agile', color: '#a78bfa' },
+    ],
+  },
+  {
+    id: 'languages',
+    name: 'Languages',
+    number: '06',
+    accent: '#facc15',
+    skills: [
+      { label: 'Java', color: '#fb923c' },
+      { label: 'Python', color: '#facc15' },
+      { label: 'JavaScript', color: '#fde047' },
+      { label: 'TypeScript', color: '#60a5fa' },
+      { label: 'C++', color: '#38bdf8' },
+      { label: 'Kotlin', color: '#c084fc' },
+      { label: 'Dart', color: '#22d3ee' },
+      { label: 'SQL', color: '#34d399' },
     ],
   },
 ];
+
+const FLASH_ANCHOR_SLOTS: ReadonlyArray<{ xPct: number; yPct: number; rotDeg: number }> = [
+  { xPct: 40, yPct: 26, rotDeg: -6 },
+  { xPct: 68, yPct: 24, rotDeg: 5 },
+  { xPct: 37, yPct: 48, rotDeg: 4 },
+  { xPct: 72, yPct: 45, rotDeg: -5 },
+  { xPct: 44, yPct: 69, rotDeg: -4 },
+  { xPct: 66, yPct: 68, rotDeg: 6 },
+];
+
+function pickRandomFlashSkills(skills: SkillItem[]): Array<{
+  skill: SkillItem;
+  xPct: number;
+  yPct: number;
+  rotDeg: number;
+  delay: number;
+}> {
+  const pool = [...skills];
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  const chosen = pool.slice(0, Math.min(FLASH_ANCHOR_SLOTS.length, pool.length));
+  return chosen.map((skill, idx) => {
+    const slot = FLASH_ANCHOR_SLOTS[idx];
+    return {
+      skill,
+      xPct: slot.xPct + (Math.random() - 0.5) * 4,
+      yPct: slot.yPct + (Math.random() - 0.5) * 4,
+      rotDeg: slot.rotDeg,
+      delay: idx * 0.075,
+    };
+  });
+}
 
 // Party popper confetti particle type
 interface ConfettiParticle {
@@ -198,10 +275,15 @@ export const TechStackPanel: React.FC<TechStackPanelProps> = () => {
   const [isHoopMoving, setIsHoopMoving] = useState(false);
   const isHoopMovingRef = useRef(false);
   const latestHoopScreenXRef = useRef(0.5);
+  const currentCategoryIdRef = useRef<string>(CATEGORIES[0].id);
+  const shotSerialRef = useRef(0);
+  const updateCrystalCoreLogoRef = useRef<(catId: string, seed: number) => void>(() => {});
   const [scoredSplash, setScoredSplash] = useState<{
     key: number;
     category: string;
-    skills: string[];
+    accent: string;
+    spotlightSkill: SkillItem;
+    flashNodes: ReturnType<typeof pickRandomFlashSkills>;
   } | null>(null);
 
   const toggleMoveBasket = useCallback(() => {
@@ -213,6 +295,12 @@ export const TechStackPanel: React.FC<TechStackPanelProps> = () => {
   }, []);
 
   const displayCategory = CATEGORIES[displayCategoryIndex];
+
+  useEffect(() => {
+    const catId = CATEGORIES[currentCategoryIndex]?.id ?? 'frontend';
+    currentCategoryIdRef.current = catId;
+    updateCrystalCoreLogoRef.current(catId, shotSerialRef.current);
+  }, [currentCategoryIndex]);
 
   // Party Popper Confetti Cannon System
   const startConfettiLoop = useCallback(() => {
@@ -348,10 +436,14 @@ export const TechStackPanel: React.FC<TechStackPanelProps> = () => {
       const nextIndex = (prevIndex + 1) % CATEGORIES.length;
 
       setDisplayCategoryIndex(prevIndex);
+      const flashNodes = pickRandomFlashSkills(scoredCat.skills);
       setScoredSplash({
         key: Date.now(),
         category: scoredCat.name,
-        skills: scoredCat.skills,
+        accent: scoredCat.accent,
+        spotlightSkill:
+          flashNodes[0]?.skill ?? scoredCat.skills[0],
+        flashNodes,
       });
 
       if (splashTimeoutRef.current) clearTimeout(splashTimeoutRef.current);
@@ -569,26 +661,85 @@ export const TechStackPanel: React.FC<TechStackPanelProps> = () => {
       (err) => console.error('Error loading basketball_hoop.glb:', err)
     );
 
-    loader.load(
-      '/models/basketball.glb',
-      (gltf) => {
-        ballMesh = gltf.scene;
+    const activeLogoTexCache = new Map<string, THREE.CanvasTexture>();
+    let coreSpriteMat: THREE.SpriteMaterial | null = null;
+    let coreSprite: THREE.Sprite | null = null;
 
-        const ballBox = new THREE.Box3().setFromObject(ballMesh);
+    const getLogoTex = (catId: string, seed: number) => {
+      const spec = pickCategoryCrystalLogo(catId, seed);
+      let tex = activeLogoTexCache.get(spec.id);
+      if (!tex) {
+        tex = buildCrystalCoreLogoTexture(spec);
+        activeLogoTexCache.set(spec.id, tex);
+      }
+      return tex;
+    };
+
+    updateCrystalCoreLogoRef.current = (catId: string, seed: number) => {
+      if (!coreSpriteMat) return;
+      coreSpriteMat.map = getLogoTex(catId, seed);
+      coreSpriteMat.needsUpdate = true;
+    };
+
+    loader.load(
+      '/models/crystal_ball.glb',
+      (gltf) => {
+        const rawBall = gltf.scene;
+        const ballBox = new THREE.Box3().setFromObject(rawBall);
         const ballSize = new THREE.Vector3();
+        const ballCenter = new THREE.Vector3();
         ballBox.getSize(ballSize);
+        ballBox.getCenter(ballCenter);
 
         const targetBallDiameter = rimRadius * 2 * 0.5;
         ballRadius = targetBallDiameter / 2;
-        const ballScale = targetBallDiameter / Math.max(ballSize.x, 0.1);
-        ballMesh.scale.setScalar(ballScale);
-        ballMesh.position.copy(ballHome);
+        const ballScale = targetBallDiameter / Math.max(ballSize.x, ballSize.y, ballSize.z, 0.05);
 
-        ballMesh.traverse((child) => {
+        rawBall.scale.setScalar(ballScale);
+        rawBall.updateMatrixWorld(true);
+        const scaledBox = new THREE.Box3().setFromObject(rawBall);
+        const scaledCenter = new THREE.Vector3();
+        scaledBox.getCenter(scaledCenter);
+        rawBall.position.sub(scaledCenter);
+
+        rawBall.traverse((child) => {
           if ((child as THREE.Mesh).isMesh) {
-            child.castShadow = true;
+            const m = child as THREE.Mesh;
+            m.castShadow = true;
+            m.renderOrder = 2;
+            const srcMat = m.material as THREE.MeshStandardMaterial;
+            m.material = new THREE.MeshPhysicalMaterial({
+              color: new THREE.Color('#dbeafe'),
+              map: srcMat?.map ?? null,
+              transparent: true,
+              opacity: 0.42,
+              roughness: 0.08,
+              metalness: 0.08,
+              clearcoat: 1.0,
+              clearcoatRoughness: 0.06,
+              reflectivity: 0.95,
+              depthWrite: false,
+            });
           }
         });
+
+        const orbGroup = new THREE.Group();
+        orbGroup.position.copy(ballHome);
+
+        // Suspended full-color tech stack medallion floating cleanly at exact center inside crystal
+        const initTex = getLogoTex(currentCategoryIdRef.current, shotSerialRef.current);
+        coreSpriteMat = new THREE.SpriteMaterial({
+          map: initTex,
+          transparent: true,
+          depthWrite: false,
+        });
+        coreSprite = new THREE.Sprite(coreSpriteMat);
+        coreSprite.scale.set(targetBallDiameter * 0.80, targetBallDiameter * 0.80, 1);
+        coreSprite.renderOrder = 1;
+        orbGroup.add(coreSprite);
+        orbGroup.add(rawBall);
+
+        ballMesh = orbGroup;
         scene.add(ballMesh);
 
         ballBody = new CANNON.Body({
@@ -608,7 +759,7 @@ export const TechStackPanel: React.FC<TechStackPanelProps> = () => {
         });
       },
       undefined,
-      (err) => console.error('Error loading basketball.glb:', err)
+      (err) => console.error('Error loading crystal_ball.glb:', err)
     );
 
     // ==============================================================
@@ -635,6 +786,8 @@ export const TechStackPanel: React.FC<TechStackPanelProps> = () => {
       hasScoredThisShot = false;
       trajectoryMat.opacity = 0;
       setIsAiming(false);
+      shotSerialRef.current += 1;
+      updateCrystalCoreLogoRef.current(currentCategoryIdRef.current, shotSerialRef.current);
     };
 
     const updateTrajectory = (origin: THREE.Vector3, vx: number, vy: number, vz: number) => {
@@ -836,6 +989,11 @@ export const TechStackPanel: React.FC<TechStackPanelProps> = () => {
       canvas.removeEventListener('pointerup', onPointerUp);
       canvas.removeEventListener('pointercancel', onPointerUp);
       if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
+      for (const t of activeLogoTexCache.values()) {
+        t.dispose();
+      }
+      activeLogoTexCache.clear();
+      coreSpriteMat?.dispose();
       renderer.dispose();
     };
   }, []);
@@ -877,14 +1035,17 @@ export const TechStackPanel: React.FC<TechStackPanelProps> = () => {
         className="fixed inset-0 w-full h-full z-30 pointer-events-none"
       />
 
-      {/* Left Side: Plain Display Typography Tech Stack List (No Box, No Eyebrow) */}
-      <div className="absolute top-32 md:top-28 left-6 sm:left-12 lg:left-14 z-20 pointer-events-none max-w-[340px] sm:max-w-[400px]">
-        <div className="mb-4">
-          <span className="text-xs font-semibold tracking-wider text-[#f2a33a] tabular-nums block">
+      {/* Left Side: Crisp Color-Separated Display Stack List (No Box, No Eyebrow) */}
+      <div className="absolute top-28 md:top-24 left-6 sm:left-12 lg:left-14 z-20 pointer-events-none max-w-[340px] sm:max-w-[410px]">
+        <div className="mb-3.5">
+          <span
+            className="text-xs font-bold tracking-widest tabular-nums block"
+            style={{ color: displayCategory.accent }}
+          >
             {displayCategory.number}
           </span>
           <h2
-            className="mt-1 text-3xl sm:text-4xl lg:text-[44px] font-bold tracking-tight text-white leading-none"
+            className="mt-1 text-3xl sm:text-4xl lg:text-[42px] font-bold tracking-tight text-white leading-none"
             style={{
               fontFamily: 'var(--font-display-typing), sans-serif',
               textShadow: '0 4px 20px rgba(0,0,0,0.9)',
@@ -892,21 +1053,35 @@ export const TechStackPanel: React.FC<TechStackPanelProps> = () => {
           >
             {displayCategory.name}
           </h2>
+          <div
+            className="mt-2.5 h-[2px] w-14 rounded-full"
+            style={{ backgroundColor: displayCategory.accent }}
+          />
         </div>
 
-        <div className="space-y-1.5 sm:space-y-2 mt-4">
+        <div className="space-y-1.5 sm:space-y-2 mt-3.5">
           <AnimatePresence mode="popLayout">
             {displayCategory.skills.map((skill, index) => (
               <motion.div
-                key={`${displayCategory.id}-${skill}`}
+                key={`${displayCategory.id}-${skill.label}`}
                 initial={{ opacity: 0, x: -12 }}
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: -8 }}
-                transition={{ duration: 0.22, delay: index * 0.035 }}
-                className="text-lg sm:text-xl lg:text-[22px] font-semibold tracking-tight text-zinc-100 leading-snug"
-                style={{ textShadow: '0 2px 12px rgba(0,0,0,0.95)' }}
+                transition={{ duration: 0.22, delay: index * 0.03 }}
+                className="flex items-center gap-2.5 text-[16px] sm:text-[18px] lg:text-[20px] font-semibold tracking-tight leading-snug"
+                style={{
+                  color: skill.color,
+                  textShadow: '0 2px 14px rgba(0,0,0,0.95)',
+                }}
               >
-                {skill}
+                <span
+                  className="inline-block w-1.5 h-1.5 rounded-full shrink-0"
+                  style={{
+                    backgroundColor: skill.color,
+                    boxShadow: `0 0 8px ${skill.color}`,
+                  }}
+                />
+                <span>{skill.label}</span>
               </motion.div>
             ))}
           </AnimatePresence>
@@ -928,9 +1103,10 @@ export const TechStackPanel: React.FC<TechStackPanelProps> = () => {
                 }}
                 className={`pb-1.5 text-[13px] sm:text-sm tracking-normal transition-colors duration-150 cursor-pointer border-b-2 ${
                   isActive
-                    ? 'border-[#f2a33a] text-white font-semibold'
+                    ? 'text-white font-semibold'
                     : 'border-transparent text-zinc-400 hover:text-zinc-100 font-medium'
                 }`}
+                style={isActive ? { borderBottomColor: cat.accent } : undefined}
               >
                 {cat.name}
               </button>
@@ -1002,45 +1178,100 @@ export const TechStackPanel: React.FC<TechStackPanelProps> = () => {
         </button>
       </div>
 
-      {/* On-Screen Tech Stack Reveal When Ball Goes Into Basket */}
+      {/* On-Screen Eye-Catchy Random Tech Stack Flashes & Swish Banner When Scoring a Basket */}
       <AnimatePresence>
         {scoredSplash && (
           <motion.div
             key={scoredSplash.key}
-            initial={{ opacity: 0, scale: 0.88, y: 12 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 1.03, y: -12 }}
-            transition={{ type: 'spring', stiffness: 360, damping: 24 }}
-            className="fixed inset-x-0 top-[61%] -translate-y-1/2 z-30 flex flex-col items-center justify-center pointer-events-none px-6 text-center"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.25 }}
+            className="fixed inset-0 z-30 pointer-events-none overflow-hidden"
           >
-            <span
-              className="text-sm text-[#f2a33a] font-semibold mb-1.5"
-              style={{ textShadow: '0 2px 10px rgba(0,0,0,0.95)' }}
-            >
-              Swish
-            </span>
-            <h3
-              className="text-4xl sm:text-6xl font-bold tracking-tight text-white leading-none"
+            {/* Dynamic Kinetic Flash Screen Sweep */}
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: [0, 0.35, 0] }}
+              transition={{ duration: 0.75, ease: 'easeOut' }}
+              className="absolute inset-0"
               style={{
-                fontFamily: 'var(--font-display-typing), sans-serif',
-                textShadow: '0 8px 32px rgba(0,0,0,0.95)',
+                background: `radial-gradient(circle at 55% 42%, ${scoredSplash.accent}55 0%, transparent 64%)`,
               }}
+            />
+
+            {/* Scattered Randomized Glowing Stack Flashes From Active Category */}
+            {scoredSplash.flashNodes.map((node) => (
+              <motion.div
+                key={`${scoredSplash.key}-${node.skill.label}`}
+                initial={{
+                  opacity: 0,
+                  scale: 0.45,
+                  y: 18,
+                  rotate: node.rotDeg * 1.4,
+                }}
+                animate={{
+                  opacity: [0, 1, 1, 0],
+                  scale: [0.45, 1.16, 1.0, 0.92],
+                  y: [18, -6, -16, -28],
+                  rotate: node.rotDeg,
+                }}
+                transition={{
+                  duration: 2.35,
+                  delay: node.delay,
+                  times: [0, 0.18, 0.75, 1],
+                  ease: 'easeOut',
+                }}
+                style={{
+                  left: `${node.xPct}%`,
+                  top: `${node.yPct}%`,
+                  color: node.skill.color,
+                  borderColor: `${node.skill.color}88`,
+                  boxShadow: `0 0 28px ${node.skill.color}55, inset 0 0 14px ${node.skill.color}22`,
+                }}
+                className="absolute -translate-x-1/2 -translate-y-1/2 px-4 py-2 rounded-full border bg-[#0d1017]/95 text-sm sm:text-lg font-bold tracking-tight whitespace-nowrap"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <span
+                    className="w-2 h-2 rounded-full"
+                    style={{
+                      backgroundColor: node.skill.color,
+                      boxShadow: `0 0 10px ${node.skill.color}`,
+                    }}
+                  />
+                  {node.skill.label}
+                </span>
+              </motion.div>
+            ))}
+
+            {/* Center Swish Hero Flash */}
+            <motion.div
+              initial={{ opacity: 0, scale: 0.82, y: 16 }}
+              animate={{ opacity: 1, scale: [0.82, 1.06, 1], y: 0 }}
+              exit={{ opacity: 0, scale: 1.04, y: -12 }}
+              transition={{ type: 'spring', stiffness: 360, damping: 22 }}
+              className="fixed inset-x-0 top-[59%] -translate-y-1/2 flex flex-col items-center justify-center px-6 text-center"
             >
-              {scoredSplash.category}
-            </h3>
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 max-w-2xl">
-              {scoredSplash.skills.map((skill, i) => (
-                <motion.span
-                  key={skill}
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.06 + i * 0.04 }}
-                  className="text-base sm:text-xl font-semibold tracking-tight text-white drop-shadow-[0_4px_16px_rgba(0,0,0,0.98)]"
-                >
-                  {skill}
-                </motion.span>
-              ))}
-            </div>
+              <span
+                className="text-sm font-bold tracking-[0.25em] uppercase mb-1.5"
+                style={{
+                  color: scoredSplash.accent,
+                  textShadow: `0 0 18px ${scoredSplash.accent}`,
+                }}
+              >
+                SWISH · {scoredSplash.category}
+              </span>
+              <h3
+                className="text-4xl sm:text-6xl font-extrabold tracking-tight leading-none"
+                style={{
+                  fontFamily: 'var(--font-display-typing), sans-serif',
+                  color: scoredSplash.spotlightSkill.color,
+                  textShadow: `0 0 36px ${scoredSplash.spotlightSkill.color}88, 0 8px 28px rgba(0,0,0,0.95)`,
+                }}
+              >
+                {scoredSplash.spotlightSkill.label}
+              </h3>
+            </motion.div>
           </motion.div>
         )}
       </AnimatePresence>

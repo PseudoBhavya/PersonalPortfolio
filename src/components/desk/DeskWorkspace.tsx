@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
@@ -299,14 +299,8 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
     domEl.className = 'block w-full h-full touch-none outline-none';
     host.appendChild(domEl);
 
-    // Low-intensity studio environment reflections for crisp metals, glass & displays without washing shadows
-    const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    const envScene = new RoomEnvironment();
-    const envRT = pmremGenerator.fromScene(envScene, 0.04);
-    scene.environment = envRT.texture;
-    scene.environmentIntensity = 0.12;
-    envScene.dispose();
-    pmremGenerator.dispose();
+    // Environment reflections built asynchronously inside initScene after initial loader paint
+    let envRT: THREE.WebGLRenderTarget | null = null;
 
     // Free damped camera controls clamped cleanly inside studio walls up to the table-and-room vista
     const controls = new OrbitControls(camera, domEl);
@@ -401,6 +395,7 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
     let tvController: BhavyaTvController | null = null;
     let tvRemote: TvRemoteHandle | null = null;
     let laptopScreenTex: THREE.Texture | null = null;
+    let laptopScreenVideo: HTMLVideoElement | null = null;
     let tvScreenWorldBounds: {
       minX: number;
       maxX: number;
@@ -501,9 +496,25 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
     );
     idleCtrlRef.current = idleChoreographer;
 
+    const yieldFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+
     // Staged loader: 1) Empty Room -> 2) Modern Table -> 3) Tabletop Objects
     const initScene = async () => {
       try {
+        await yieldFrame();
+        if (disposed) return;
+
+        // Low-intensity studio environment reflections built off the initial mount frame
+        const pmremGenerator = new THREE.PMREMGenerator(renderer);
+        const envScene = new RoomEnvironment();
+        envRT = pmremGenerator.fromScene(envScene, 0.04);
+        scene.environment = envRT.texture;
+        scene.environmentIntensity = 0.12;
+        envScene.dispose();
+        pmremGenerator.dispose();
+        await yieldFrame();
+        if (disposed) return;
+
         const [roomResult, tableResult] = await Promise.allSettled([
           loadGltfWithTimeout(ROOM_MODEL_URL),
           loadGltfWithTimeout(TABLE_MODEL_URL),
@@ -553,8 +564,12 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
           });
           scene.add(roomGroup);
         }
+        await yieldFrame();
+        if (disposed) return;
         roomPropsHandle = buildStudioRoomProps(studioTextures);
         scene.add(roomPropsHandle.root);
+        await yieldFrame();
+        if (disposed) return;
 
         // 2. Place Modern Table centered cleanly on the floor (top surface = 0.78m)
         if (tableResult.status === 'fulfilled') {
@@ -586,22 +601,36 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
           scene.add(tableGroup);
         }
 
-        // 3. Load tabletop objects + 3D TV remote in parallel (28s fail-safe; prioritize 29MB TV GLB first)
+        // 3. Load tabletop objects + 3D TV remote serially, yielding frames around
+        // every GLB parse so BallPitLoader maintains silky frame pacing during load.
         const prioritizedSpecs = [...DESK_3D_OBJECTS].sort((a, b) =>
           a.id === 'projects' ? -1 : b.id === 'projects' ? 1 : 0
         );
-        const [loadedResults, remoteResult] = await Promise.all([
-          Promise.allSettled(
-            prioritizedSpecs.map(async (spec) => {
-              const gltf = await loadGltfWithTimeout(spec.modelUrl);
-              return { spec, gltf };
-            })
-          ),
-          loadGltfWithTimeout(TV_CONFIG.remote.model).then(
-            (gltf) => ({ status: 'fulfilled' as const, value: gltf }),
-            (reason) => ({ status: 'rejected' as const, reason })
-          ),
-        ]);
+        const loadedResults: Array<
+          | { status: 'fulfilled'; value: { spec: Desk3DObjectSpec; gltf: GLTF } }
+          | { status: 'rejected'; reason: unknown }
+        > = new Array(prioritizedSpecs.length);
+
+        const remotePromise = loadGltfWithTimeout(TV_CONFIG.remote.model).then(
+          (gltf) => ({ status: 'fulfilled' as const, value: gltf }),
+          (reason) => ({ status: 'rejected' as const, reason })
+        );
+
+        for (let cur = 0; cur < prioritizedSpecs.length; cur++) {
+          const spec = prioritizedSpecs[cur];
+          await yieldFrame();
+          if (disposed) return;
+          try {
+            const gltf = await loadGltfWithTimeout(spec.modelUrl);
+            loadedResults[cur] = { status: 'fulfilled', value: { spec, gltf } };
+          } catch (reason) {
+            loadedResults[cur] = { status: 'rejected', reason };
+          }
+          await yieldFrame();
+          if (disposed) return;
+        }
+
+        const remoteResult = await remotePromise;
         if (disposed) return;
 
         if (remoteResult.status === 'fulfilled') {
@@ -614,7 +643,9 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
         }
 
         for (const result of loadedResults) {
-          if (result.status !== 'fulfilled') continue;
+          if (!result || result.status !== 'fulfilled') continue;
+          await yieldFrame();
+          if (disposed) return;
           const { spec, gltf } = result.value;
 
           const model = gltf.scene;
@@ -708,6 +739,8 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
                         }
                         tex.flipY = false;
                         tex.colorSpace = THREE.SRGBColorSpace;
+                        tex.wrapS = THREE.ClampToEdgeWrapping;
+                        tex.wrapT = THREE.ClampToEdgeWrapping;
                         const maxA = renderer.capabilities.getMaxAnisotropy();
                         tex.anisotropy = Math.min(8, maxA);
                         tex.minFilter = THREE.LinearMipmapLinearFilter;
@@ -717,13 +750,42 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
                         std.map = tex;
                         std.emissiveMap = tex;
                         std.emissive = new THREE.Color('#ffffff');
-                        std.emissiveIntensity = 0.86;
+                        std.emissiveIntensity = 0.88;
                         std.roughness = 0.72;
                         std.envMapIntensity = 0.16;
                         std.needsUpdate = true;
                         std.userData.origEmissive = std.emissive.clone();
                         std.userData.origEmissiveIntensity = std.emissiveIntensity;
                         laptopScreenTex = tex;
+
+                        // Upgrade smoothly to animated Pink Panther talking video loop once ready
+                        const vid = document.createElement('video');
+                        vid.src = '/videos/laptop-pinky.webm';
+                        vid.loop = true;
+                        vid.muted = true;
+                        vid.playsInline = true;
+                        vid.preload = 'auto';
+                        vid.crossOrigin = 'anonymous';
+                        laptopScreenVideo = vid;
+
+                        const activateVideo = () => {
+                          if (disposed || vid.readyState < 2) return;
+                          const vTex = new THREE.VideoTexture(vid);
+                          vTex.flipY = false;
+                          vTex.colorSpace = THREE.SRGBColorSpace;
+                          vTex.wrapS = THREE.ClampToEdgeWrapping;
+                          vTex.wrapT = THREE.ClampToEdgeWrapping;
+                          vTex.minFilter = THREE.LinearFilter;
+                          vTex.magFilter = THREE.LinearFilter;
+                          vTex.generateMipmaps = false;
+                          std.map = vTex;
+                          std.emissiveMap = vTex;
+                          std.needsUpdate = true;
+                          laptopScreenTex?.dispose();
+                          laptopScreenTex = vTex;
+                          void vid.play().catch(() => {});
+                        };
+                        vid.addEventListener('canplay', activateVideo, { once: true });
                       });
                     }
                     mats.push(std);
@@ -877,10 +939,12 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
         // Pre-sort reveal order left-to-right across tabletop for entrance ripple
         liveObjects.sort((a, b) => a.spec.position.x - b.spec.position.x);
 
-        // Seed clock/lamp/sunbeam state and render initial frame cleanly before revealing desk
+        // Seed clock/lamp/sunbeam state and render initial frame only if loader curtain is already hidden
         roomPropsHandle?.updateAmbient(0, skipIntro ? 1 : 0, skipIntro ? 0 : 0.35, reducedMotionRef.current);
         renderer.toneMappingExposure = skipIntro ? 1.02 : 0.96;
-        renderer.render(scene, camera);
+        if (!showBallLoaderRef.current) {
+          renderer.render(scene, camera);
+        }
         if (!disposed) {
           startEntranceRef.current = () => {
             tvController?.powerOn();
@@ -895,6 +959,9 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
               idleChoreographer.start(1100);
             }
           };
+          await yieldFrame();
+          if (disposed) return;
+
           setSceneLoaded(true);
           // Start immediately only when the ball-pit loader was skipped (all cached / deep link)
           if (!showBallLoaderRef.current) {
@@ -1315,6 +1382,11 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
 
     const animate = (now: number) => {
       rafId = requestAnimationFrame(animate);
+      // Do not compete with BallPitLoader physics while the opaque curtain hides the desk
+      if (showBallLoaderRef.current) {
+        prevTime = now;
+        return;
+      }
       const dt = Math.min((now - prevTime) / 1000, 0.05);
       const elapsedSec = now / 1000;
       prevTime = now;
@@ -1709,11 +1781,17 @@ export const DeskWorkspace: React.FC<DeskWorkspaceProps> = ({ onBack }) => {
       domEl.removeEventListener('pointerdown', onPointerDown);
       domEl.removeEventListener('pointerup', onPointerUp);
       controls.dispose();
-      envRT.dispose();
+      envRT?.dispose();
       speakerFxList.forEach((fx) => fx.dispose());
       tvRemote?.dispose();
       tvController?.dispose();
       tvCtrlRef.current = null;
+      if (laptopScreenVideo) {
+        laptopScreenVideo.pause();
+        laptopScreenVideo.removeAttribute('src');
+        laptopScreenVideo.load();
+        laptopScreenVideo = null;
+      }
       laptopScreenTex?.dispose();
       laptopScreenTex = null;
       constellationCtrl.dispose();

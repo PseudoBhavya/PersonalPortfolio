@@ -33,7 +33,7 @@ const GLB_ESTIMATES: Record<string, number> = {
   '/models/desk/echo.glb': 880_000,
   '/models/desk/mouse_logitech_g203.glb': 4_550_000,
   '/models/pink_panther.glb': 2_220_000,
-  '/models/basketball.glb': 48_000,
+  '/models/crystal_ball.glb': 115_000,
   '/models/basketball_hoop.glb': 125_000,
 };
 
@@ -66,9 +66,9 @@ const ASSET_MANIFEST: PreloadAssetSpec[] = [
     criticalDesk: false,
   },
   {
-    url: '/models/basketball.glb',
+    url: '/models/crystal_ball.glb',
     kind: 'glb',
-    estimatedBytes: GLB_ESTIMATES['/models/basketball.glb'],
+    estimatedBytes: GLB_ESTIMATES['/models/crystal_ball.glb'],
     criticalDesk: false,
   },
   {
@@ -150,9 +150,40 @@ function recomputeSnapshot() {
   };
 }
 
-function notify() {
+let notifyTimer: number | null = null;
+let lastNotifyTime = 0;
+const NOTIFY_THROTTLE_MS = 65;
+
+function notifyImmediate() {
+  if (notifyTimer !== null) {
+    window.clearTimeout(notifyTimer);
+    notifyTimer = null;
+  }
+  lastNotifyTime = performance.now();
   recomputeSnapshot();
   listeners.forEach((cb) => cb());
+}
+
+/**
+ * Coalesces high-frequency stream chunk updates (~15Hz) so BallPitLoader's 60fps
+ * physics canvas never stalls from hundreds of React re-renders between 17% and 72%.
+ */
+function scheduleNotify(forceImmediate = false) {
+  if (forceImmediate) {
+    notifyImmediate();
+    return;
+  }
+  const elapsed = performance.now() - lastNotifyTime;
+  if (elapsed >= NOTIFY_THROTTLE_MS) {
+    notifyImmediate();
+    return;
+  }
+  if (notifyTimer === null) {
+    notifyTimer = window.setTimeout(() => {
+      notifyTimer = null;
+      notifyImmediate();
+    }, NOTIFY_THROTTLE_MS - elapsed);
+  }
 }
 
 function checkUrlServedFromHttpCache(url: string): boolean {
@@ -177,7 +208,7 @@ async function fetchAssetWithTimeout(spec: PreloadAssetSpec) {
     item.loaded = item.total;
     item.done = true;
     item.fromHttpCache = true;
-    notify();
+    scheduleNotify(true);
     return;
   }
 
@@ -212,7 +243,7 @@ async function fetchAssetWithTimeout(spec: PreloadAssetSpec) {
           if (received > item.total) {
             item.total = received;
           }
-          notify();
+          scheduleNotify(false);
         }
       }
 
@@ -241,13 +272,13 @@ async function fetchAssetWithTimeout(spec: PreloadAssetSpec) {
 
     item.fromHttpCache = checkUrlServedFromHttpCache(spec.url);
     item.done = true;
-    notify();
+    scheduleNotify(true);
   } catch (err) {
     console.warn(`[deskPreloader] Skipped/timed out asset: ${spec.url}`, err);
     item.failed = true;
     item.done = true;
     item.loaded = item.total;
-    notify();
+    scheduleNotify(true);
   } finally {
     window.clearTimeout(timeoutId);
   }
@@ -272,11 +303,21 @@ export function startDeskPreload(): void {
       criticalDesk: spec.criticalDesk,
     });
   }
-  notify();
+  scheduleNotify(true);
 
-  // Launch downloads in parallel cleanly (core desk assets first in queue order)
-  for (const spec of ASSET_MANIFEST) {
-    void fetchAssetWithTimeout(spec);
+  // Queue downloads with bounded concurrency (4 workers, criticalDesk assets prioritized)
+  // so main-thread decoding & network buffers don't cause FPS drops mid-load.
+  const queue = [...ASSET_MANIFEST].sort((a, b) => Number(b.criticalDesk) - Number(a.criticalDesk));
+  let cursor = 0;
+  const worker = async () => {
+    while (cursor < queue.length) {
+      const next = queue[cursor++];
+      await fetchAssetWithTimeout(next);
+    }
+  };
+  const CONCURRENCY = 4;
+  for (let i = 0; i < CONCURRENCY; i++) {
+    void worker();
   }
 }
 
@@ -286,7 +327,7 @@ export function startDeskPreload(): void {
  */
 export function markDeskEnteredOnce(): void {
   enteredDeskOnce = true;
-  notify();
+  scheduleNotify(true);
 }
 
 export function getDeskProgressSnapshot(): DeskProgressSnapshot {

@@ -102,10 +102,10 @@ export const PinkPantherScene: React.FC<PinkPantherSceneProps> = ({
     const updateResponsiveCamera = (w: number, h: number) => {
       camera.aspect = w / Math.max(h, 1);
       if (w >= 1024) {
-        // Desktop: chest-up studio portrait with headroom above ears and legs completely below frame
+        // Desktop: chest-up studio portrait centered cleanly clear of left chat & right 2-col button rack
         camera.fov = 28;
-        camera.position.set(-0.32, 1.66, 2.08);
-        camera.lookAt(-0.32, 1.63, 0.02);
+        camera.position.set(-0.20, 1.66, 2.12);
+        camera.lookAt(-0.20, 1.63, 0.02);
       } else {
         // Mobile/tablet: chest-up framing positioned cleanly in upper viewport with full ear headroom
         camera.fov = 31;

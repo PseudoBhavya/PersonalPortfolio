@@ -1,8 +1,15 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { ArrowLeft, ArrowRight, LayoutGrid, MonitorPlay } from 'lucide-react';
+import { GithubIcon } from '@/components/icons/GithubIcon';
 import type { TvUiSnapshot } from '@/components/desk/bhavyaTvController';
-import { TV_PROJECT_CHANNELS, type TvProjectChannel } from '@/data/channels';
+import {
+  GITHUB_CHANNEL_NUMBER,
+  TV_PROJECT_CHANNELS,
+  type TvProjectChannel,
+} from '@/data/channels';
+import { MacOsDeskDock, type MacOsDockNavItem } from '@/components/ui/mac-os-dock';
 
 export interface BhavyaTvHudProps {
   snapshot: TvUiSnapshot | null;
@@ -68,12 +75,51 @@ export function BhavyaTvHud({
   const isGuide = snapshot.mode === 'guide';
 
   const primaryActionLabel = isLive
-    ? 'Esc Close'
+    ? 'Close'
     : isTeletext
-      ? 'Enter Open'
+      ? 'Open'
       : isGuide
-        ? 'Enter Tune'
-        : 'Enter View';
+        ? 'Tune'
+        : 'View';
+
+  const dockActiveIndex = isGuide ? 3 : isTeletext ? 4 : 2;
+  const dockItems: MacOsDockNavItem[] = [
+    {
+      id: 'tv-prev',
+      icon: ArrowLeft,
+      label: 'Ch-',
+      ariaLabel: 'Previous TV channel',
+      onClick: onPrevChannel,
+    },
+    {
+      id: 'tv-next',
+      icon: ArrowRight,
+      label: 'Ch+',
+      ariaLabel: 'Next TV channel',
+      onClick: onNextChannel,
+    },
+    {
+      id: 'tv-enter',
+      icon: MonitorPlay,
+      label: primaryActionLabel,
+      ariaLabel: `${primaryActionLabel} TV channel details`,
+      onClick: onEnterLive,
+    },
+    {
+      id: 'tv-guide',
+      icon: LayoutGrid,
+      label: 'Guide',
+      ariaLabel: 'Toggle TV channel guide',
+      onClick: onToggleGuide,
+    },
+    {
+      id: 'tv-github',
+      icon: GithubIcon,
+      label: 'GitHub',
+      ariaLabel: 'Jump to GitHub channel',
+      onClick: () => onJumpChannel(GITHUB_CHANNEL_NUMBER),
+    },
+  ];
 
   return (
     <div className="pointer-events-none fixed inset-0 z-30 select-none font-[family-name:var(--font-plus-jakarta)]">
@@ -86,8 +132,8 @@ export function BhavyaTvHud({
           }`}
         >
           <span
-            className="text-sm font-semibold tracking-wide text-emerald-950 sm:text-base"
-            style={{ textShadow: '0 1px 6px rgba(255, 255, 255, 0.92)' }}
+            className="text-sm font-semibold tracking-wide text-zinc-100 sm:text-base"
+            style={{ textShadow: '0 1px 6px rgba(0, 0, 0, 0.85)' }}
           >
             {snapshot.osdText}
           </span>
@@ -291,13 +337,13 @@ export function BhavyaTvHud({
         </div>
       )}
 
-      {/* Minimal Centered Bottom Controls (desk view only) */}
+      {/* Floating Spotlight Channel Navigation Dock (desk view only) */}
       {!isLive && (
-        <div className="fixed bottom-16 left-1/2 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-col items-center gap-0.5 px-3 text-center sm:bottom-4">
+        <div className="fixed bottom-16 left-1/2 flex w-max max-w-[calc(100vw-1rem)] -translate-x-1/2 flex-col items-center gap-1.5 px-2 text-center sm:bottom-4">
           {embedFallbackUrl && (
             <div
-              className="pointer-events-auto flex items-center gap-2 text-xs font-medium text-amber-950"
-              style={{ textShadow: '0 1px 6px rgba(255, 255, 255, 0.92)' }}
+              className="pointer-events-auto flex items-center gap-2 text-xs font-medium text-amber-200"
+              style={{ textShadow: '0 1px 6px rgba(0, 0, 0, 0.9)' }}
             >
               <span>
                 Embed unavailable —{' '}
@@ -305,7 +351,7 @@ export function BhavyaTvHud({
                   href={embedFallbackUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="underline underline-offset-4 hover:text-black"
+                  className="underline underline-offset-4 hover:text-white"
                 >
                   Open in new tab ↗
                 </a>
@@ -313,7 +359,7 @@ export function BhavyaTvHud({
               <button
                 type="button"
                 onClick={onDismissEmbedFallback}
-                className="cursor-pointer text-zinc-700 hover:text-zinc-950"
+                className="cursor-pointer text-zinc-300 hover:text-white"
                 aria-label="Dismiss link"
               >
                 ×
@@ -321,49 +367,9 @@ export function BhavyaTvHud({
             </div>
           )}
 
-          <div
-            className="pointer-events-auto flex items-center justify-center gap-x-3 text-xs font-medium text-zinc-900"
-            style={{ textShadow: '0 1px 6px rgba(255, 255, 255, 0.9)' }}
-          >
-            <button
-              type="button"
-              onClick={onPrevChannel}
-              className="cursor-pointer underline-offset-4 hover:text-black hover:underline"
-            >
-              ← Ch-
-            </button>
-            <span className="text-zinc-500">·</span>
-            <button
-              type="button"
-              onClick={onNextChannel}
-              className="cursor-pointer underline-offset-4 hover:text-black hover:underline"
-            >
-              → Ch+
-            </button>
-            <span className="text-zinc-500">·</span>
-            <button
-              type="button"
-              onClick={onEnterLive}
-              className="cursor-pointer font-semibold text-emerald-950 underline underline-offset-4 hover:text-black"
-            >
-              {primaryActionLabel}
-            </button>
-            <span className="text-zinc-500">·</span>
-            <button
-              type="button"
-              onClick={onToggleGuide}
-              className="cursor-pointer underline-offset-4 hover:text-black hover:underline"
-            >
-              G Guide
-            </button>
+          <div className="pointer-events-auto">
+            <MacOsDeskDock items={dockItems} activeIndex={dockActiveIndex} />
           </div>
-
-          <p
-            className="hidden text-[11px] text-zinc-800 sm:block"
-            style={{ textShadow: '0 1px 6px rgba(255, 255, 255, 0.9)' }}
-          >
-            Arrows switch channels · Enter or click TV for details · G for guide
-          </p>
         </div>
       )}
     </div>

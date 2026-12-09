@@ -163,8 +163,8 @@ export const BallPitLoader: React.FC<BallPitLoaderProps> = ({
 
     const engine = Engine.create({
       enableSleeping: true,
-      positionIterations: 10,
-      velocityIterations: 8,
+      positionIterations: 6,
+      velocityIterations: 4,
     });
     engine.gravity.y = 1.1;
 
@@ -235,11 +235,11 @@ export const BallPitLoader: React.FC<BallPitLoaderProps> = ({
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
       const small = W < 700;
-      const cap = small ? 130 : 260;
-      let r = small ? 40 : 34;
-      const need = (W * H * 0.8) / (Math.PI * r * r);
+      const cap = small ? 52 : 92;
+      let r = small ? 42 : 44;
+      const need = (W * H * 0.72) / (Math.PI * r * r);
       if (need > cap) {
-        r = Math.sqrt((W * H * 0.8) / (Math.PI * cap));
+        r = Math.sqrt((W * H * 0.72) / (Math.PI * cap));
       }
       R = r;
       nFull = Math.min(cap, Math.ceil(need));
@@ -334,13 +334,13 @@ export const BallPitLoader: React.FC<BallPitLoaderProps> = ({
       fpsCapped = false;
 
       if (!isReduced && state === 'loading') {
-        // Initial 18-ball "fizz" burst shooting up from the bottom
-        for (let i = 0; i < 18; i++) {
+        // Gentle staggered 10-ball launch burst without starving main-thread frame pacing
+        for (let i = 0; i < 10; i++) {
           const tid = window.setTimeout(() => {
             if (!disposed && id === run && state !== 'leaving') {
-              spawn(W / 2 + rand(-50, 50), H - R - 4, rand(-6, 6), -rand(18, 26));
+              spawn(W / 2 + rand(-50, 50), H - R - 4, rand(-5, 5), -rand(16, 23));
             }
-          }, 400 + i * 40);
+          }, 260 + i * 55);
           fizzTimers.push(tid);
         }
       }
@@ -474,7 +474,8 @@ export const BallPitLoader: React.FC<BallPitLoaderProps> = ({
       rafId = requestAnimationFrame(frame);
 
       const rawDt = now - lastFrame;
-      const dt = Math.min(100, rawDt);
+      // Strict 34ms cap (<=2 physics substeps) prevents spiral-of-death frame drops mid-load (17%-72%)
+      const dt = Math.min(34, rawDt);
       lastFrame = now;
 
       if (state === 'done') return;
@@ -526,10 +527,10 @@ export const BallPitLoader: React.FC<BallPitLoaderProps> = ({
         if (!isReduced && !fpsCapped) {
           const desiredCount = Math.round((shown / 100) * nFull);
           let spawnedThisFrame = 0;
-          while (balls.length < desiredCount && spawnedThisFrame++ < 6) {
-            spawn(rand(R, W - R), -R * 2 - rand(0, 80), rand(-1.5, 1.5), rand(1, 4));
+          while (balls.length < desiredCount && spawnedThisFrame++ < 2) {
+            spawn(rand(R, W - R), -R * 2 - rand(0, 60), rand(-1.5, 1.5), rand(1, 3.5));
           }
-          if (wholePct >= 100 && now - t100 < 3500 && ++fc % 15 === 0) {
+          if (wholePct >= 100 && now - t100 < 3500 && ++fc % 24 === 0) {
             topUp();
           }
         }
@@ -552,23 +553,26 @@ export const BallPitLoader: React.FC<BallPitLoaderProps> = ({
         }
       }
 
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, W, H);
       const offset = R + 12;
+      const size = offset * 2;
       for (const b of balls) {
         const x = b.position.x;
         const y = b.position.y;
         if (shadowCanvas) {
-          ctx.drawImage(shadowCanvas, x - offset, y - offset, offset * 2, offset * 2);
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.drawImage(shadowCanvas, x - offset, y - offset, size, size);
         }
         const sprite = sprites[b.ic ?? 0];
         if (sprite) {
-          ctx.save();
-          ctx.translate(x, y);
-          ctx.rotate(b.angle);
-          ctx.drawImage(sprite, -offset, -offset, offset * 2, offset * 2);
-          ctx.restore();
+          const cos = Math.cos(b.angle) * dpr;
+          const sin = Math.sin(b.angle) * dpr;
+          ctx.setTransform(cos, sin, -sin, cos, x * dpr, y * dpr);
+          ctx.drawImage(sprite, -offset, -offset, size, size);
         }
       }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
       if (
         state === 'leaving' &&
