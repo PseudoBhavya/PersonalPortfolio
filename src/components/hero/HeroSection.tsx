@@ -45,15 +45,16 @@ const SOCIAL_LINKS = [
 ];
 
 const NAME_TRANSLATIONS: NameTranslation[] = [
-  { name: 'Bhavya Pandey', lang: 'English', code: 'EN' },
   { name: 'भव्य पाण्डेय', lang: 'Hindi', code: 'HI' },
-  { name: 'バヴィア・パンディ', lang: 'Japanese', code: 'JA' },
+  { name: 'Bhavya Pandey', lang: 'English', code: 'EN' },
+  { name: 'ভব্য পাণ্ডে', lang: 'Bengali', code: 'BN' },
+  { name: 'ഭവ്യ പാണ്ഡെ', lang: 'Malayalam', code: 'ML' },
+  { name: '巴维亚·潘迪', lang: 'Chinese', code: 'ZH' },
+  { name: 'Bhavya Pandey', lang: 'French', code: 'FR' },
+  { name: 'Bhavya Pandey', lang: 'German', code: 'DE' },
   { name: 'Бхавья Пандей', lang: 'Russian', code: 'RU' },
-  { name: '巴维亚·潘迪', lang: 'Mandarin', code: 'ZH' },
-  { name: 'بهافيا باندي', lang: 'Arabic', code: 'AR' },
-  { name: '바비야 판데이', lang: 'Korean', code: 'KO' },
-  { name: 'Μπάβια Πάντεϊ', lang: 'Greek', code: 'EL' },
-  { name: 'भव्यः पाण्डेयः', lang: 'Sanskrit', code: 'SA' },
+  { name: 'バヴィア・パンディ', lang: 'Japanese', code: 'JA' },
+  { name: 'بھویا پانڈے', lang: 'Urdu', code: 'UR' },
 ];
 
 export const HeroSection: React.FC<HeroSectionProps> = ({ onEnterWorkspace }) => {
@@ -229,7 +230,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onEnterWorkspace }) =>
 
           <AnimatePresence mode="popLayout">
             <motion.h1
-              key={currentTranslation.name}
+              key={currentTranslation.code}
               initial={{ opacity: 0, y: 16, filter: 'blur(8px)' }}
               animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
               exit={{ opacity: 0, y: -16, filter: 'blur(8px)' }}

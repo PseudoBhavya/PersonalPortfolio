@@ -6,10 +6,6 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as CANNON from 'cannon-es';
 import { motion, AnimatePresence } from 'framer-motion';
 import { MoveHorizontal } from 'lucide-react';
-import {
-  buildCrystalCoreLogoTexture,
-  pickCategoryCrystalLogo,
-} from './crystalTechLogos';
 
 interface TechStackPanelProps {
   onClose?: () => void;
@@ -275,9 +271,6 @@ export const TechStackPanel: React.FC<TechStackPanelProps> = () => {
   const [isHoopMoving, setIsHoopMoving] = useState(false);
   const isHoopMovingRef = useRef(false);
   const latestHoopScreenXRef = useRef(0.5);
-  const currentCategoryIdRef = useRef<string>(CATEGORIES[0].id);
-  const shotSerialRef = useRef(0);
-  const updateCrystalCoreLogoRef = useRef<(catId: string, seed: number) => void>(() => {});
   const [scoredSplash, setScoredSplash] = useState<{
     key: number;
     category: string;
@@ -295,12 +288,6 @@ export const TechStackPanel: React.FC<TechStackPanelProps> = () => {
   }, []);
 
   const displayCategory = CATEGORIES[displayCategoryIndex];
-
-  useEffect(() => {
-    const catId = CATEGORIES[currentCategoryIndex]?.id ?? 'frontend';
-    currentCategoryIdRef.current = catId;
-    updateCrystalCoreLogoRef.current(catId, shotSerialRef.current);
-  }, [currentCategoryIndex]);
 
   // Party Popper Confetti Cannon System
   const startConfettiLoop = useCallback(() => {
@@ -661,85 +648,26 @@ export const TechStackPanel: React.FC<TechStackPanelProps> = () => {
       (err) => console.error('Error loading basketball_hoop.glb:', err)
     );
 
-    const activeLogoTexCache = new Map<string, THREE.CanvasTexture>();
-    let coreSpriteMat: THREE.SpriteMaterial | null = null;
-    let coreSprite: THREE.Sprite | null = null;
-
-    const getLogoTex = (catId: string, seed: number) => {
-      const spec = pickCategoryCrystalLogo(catId, seed);
-      let tex = activeLogoTexCache.get(spec.id);
-      if (!tex) {
-        tex = buildCrystalCoreLogoTexture(spec);
-        activeLogoTexCache.set(spec.id, tex);
-      }
-      return tex;
-    };
-
-    updateCrystalCoreLogoRef.current = (catId: string, seed: number) => {
-      if (!coreSpriteMat) return;
-      coreSpriteMat.map = getLogoTex(catId, seed);
-      coreSpriteMat.needsUpdate = true;
-    };
-
     loader.load(
-      '/models/crystal_ball.glb',
+      '/models/basketball.glb',
       (gltf) => {
-        const rawBall = gltf.scene;
-        const ballBox = new THREE.Box3().setFromObject(rawBall);
+        ballMesh = gltf.scene;
+
+        const ballBox = new THREE.Box3().setFromObject(ballMesh);
         const ballSize = new THREE.Vector3();
-        const ballCenter = new THREE.Vector3();
         ballBox.getSize(ballSize);
-        ballBox.getCenter(ballCenter);
 
         const targetBallDiameter = rimRadius * 2 * 0.5;
         ballRadius = targetBallDiameter / 2;
-        const ballScale = targetBallDiameter / Math.max(ballSize.x, ballSize.y, ballSize.z, 0.05);
+        const ballScale = targetBallDiameter / Math.max(ballSize.x, 0.1);
+        ballMesh.scale.setScalar(ballScale);
+        ballMesh.position.copy(ballHome);
 
-        rawBall.scale.setScalar(ballScale);
-        rawBall.updateMatrixWorld(true);
-        const scaledBox = new THREE.Box3().setFromObject(rawBall);
-        const scaledCenter = new THREE.Vector3();
-        scaledBox.getCenter(scaledCenter);
-        rawBall.position.sub(scaledCenter);
-
-        rawBall.traverse((child) => {
+        ballMesh.traverse((child) => {
           if ((child as THREE.Mesh).isMesh) {
-            const m = child as THREE.Mesh;
-            m.castShadow = true;
-            m.renderOrder = 2;
-            const srcMat = m.material as THREE.MeshStandardMaterial;
-            m.material = new THREE.MeshPhysicalMaterial({
-              color: new THREE.Color('#dbeafe'),
-              map: srcMat?.map ?? null,
-              transparent: true,
-              opacity: 0.42,
-              roughness: 0.08,
-              metalness: 0.08,
-              clearcoat: 1.0,
-              clearcoatRoughness: 0.06,
-              reflectivity: 0.95,
-              depthWrite: false,
-            });
+            child.castShadow = true;
           }
         });
-
-        const orbGroup = new THREE.Group();
-        orbGroup.position.copy(ballHome);
-
-        // Suspended full-color tech stack medallion floating cleanly at exact center inside crystal
-        const initTex = getLogoTex(currentCategoryIdRef.current, shotSerialRef.current);
-        coreSpriteMat = new THREE.SpriteMaterial({
-          map: initTex,
-          transparent: true,
-          depthWrite: false,
-        });
-        coreSprite = new THREE.Sprite(coreSpriteMat);
-        coreSprite.scale.set(targetBallDiameter * 0.80, targetBallDiameter * 0.80, 1);
-        coreSprite.renderOrder = 1;
-        orbGroup.add(coreSprite);
-        orbGroup.add(rawBall);
-
-        ballMesh = orbGroup;
         scene.add(ballMesh);
 
         ballBody = new CANNON.Body({
@@ -759,7 +687,7 @@ export const TechStackPanel: React.FC<TechStackPanelProps> = () => {
         });
       },
       undefined,
-      (err) => console.error('Error loading crystal_ball.glb:', err)
+      (err) => console.error('Error loading basketball.glb:', err)
     );
 
     // ==============================================================
@@ -786,8 +714,6 @@ export const TechStackPanel: React.FC<TechStackPanelProps> = () => {
       hasScoredThisShot = false;
       trajectoryMat.opacity = 0;
       setIsAiming(false);
-      shotSerialRef.current += 1;
-      updateCrystalCoreLogoRef.current(currentCategoryIdRef.current, shotSerialRef.current);
     };
 
     const updateTrajectory = (origin: THREE.Vector3, vx: number, vy: number, vz: number) => {
@@ -989,11 +915,6 @@ export const TechStackPanel: React.FC<TechStackPanelProps> = () => {
       canvas.removeEventListener('pointerup', onPointerUp);
       canvas.removeEventListener('pointercancel', onPointerUp);
       if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
-      for (const t of activeLogoTexCache.values()) {
-        t.dispose();
-      }
-      activeLogoTexCache.clear();
-      coreSpriteMat?.dispose();
       renderer.dispose();
     };
   }, []);

@@ -33,7 +33,7 @@ const GLB_ESTIMATES: Record<string, number> = {
   '/models/desk/echo.glb': 880_000,
   '/models/desk/mouse_logitech_g203.glb': 4_550_000,
   '/models/pink_panther.glb': 2_220_000,
-  '/models/crystal_ball.glb': 115_000,
+  '/models/basketball.glb': 48_000,
   '/models/basketball_hoop.glb': 125_000,
 };
 
@@ -66,9 +66,9 @@ const ASSET_MANIFEST: PreloadAssetSpec[] = [
     criticalDesk: false,
   },
   {
-    url: '/models/crystal_ball.glb',
+    url: '/models/basketball.glb',
     kind: 'glb',
-    estimatedBytes: GLB_ESTIMATES['/models/crystal_ball.glb'],
+    estimatedBytes: GLB_ESTIMATES['/models/basketball.glb'],
     criticalDesk: false,
   },
   {
